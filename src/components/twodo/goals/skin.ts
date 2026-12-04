@@ -17,6 +17,8 @@ export type Skin = {
   panelDone: string;
   /** Extra classes for the dashed "add a goal" card. */
   panelAdd: string;
+  /** A box that floats over the page, such as the month picker. */
+  popup: string;
 
   // Type
   h1: string;
@@ -46,8 +48,6 @@ export type Skin = {
   /** The highlighted version of `pill`, used on its own. */
   pillOn: string;
   select: string;
-  ownerWrap: string;
-  ownerOn: string;
   av: string;
   avPa: string;
   avSm: string;
@@ -94,6 +94,7 @@ export type Skin = {
     trophy: (size: number) => ReactNode;
     star: (size: number) => ReactNode;
     target: (size: number) => ReactNode;
+    edit: (size: number) => ReactNode;
   };
   /** Words that fit the theme; anything left out uses the plain wording. */
   words?: Partial<Words>;

@@ -15,6 +15,7 @@ export const copy = {
     empty: "Type the key you and your partner share.",
     full: "This key already has two holders. A TwoDo key only ever opens for two people.",
     unknown: "That key doesn't open any board. Double-check it with your partner.",
+    own: "That's the key to your own board. Ask your partner for theirs.",
   },
   planned: (day: string) => `Planned for ${day}`,
   holdersLine: (h: number, pa: string) => (h >= 2 ? "2 of 2 holders · sealed" : `1 of 2 · waiting on ${pa}`),
@@ -24,7 +25,7 @@ export const copy = {
     cleared
       ? `Day cleared! Streak is now ${streak + 1} days.`
       : pick(["Nice one!", "Boom. Done.", "Look at you go!", "One less thing!", "Ticked off!", "Your partner will be proud."], n),
-  /** How long the confetti burst stays on screen, in ms. */
+  /** How long the "DONE!" stamp stays on a ticked row, in ms (its animation in globals.css matches). */
   burstMs: 1300,
   goalDone: (title: string, reward?: string) => `Goal done: ${title}!${rewardLine(reward)}`,
 };

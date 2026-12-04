@@ -41,6 +41,7 @@ export function toBoard(r: Loaded): Board {
       by: who(t.by),
       notes: t.notes.map((n) => ({ by: who(n.by), text: n.text })),
       goalId: t.goalId,
+      routineId: t.routineId,
     })),
     goals: r.goals.map((g) => ({
       id: g._id,
@@ -57,6 +58,7 @@ export function toBoard(r: Loaded): Board {
     habits: r.habits.map((h) => ({ month: h.month, by: who(h.by), title: h.title, days: h.days })),
     wins: r.wins.map((w) => ({ id: w._id, date: w.date, text: w.text, by: who(w.by), goalId: w.goalId, bucketId: w.bucketId })),
     reflections,
+    routines: r.routines.map((x) => ({ id: x._id, title: x.title, by: who(x.by), days: x.days, start: x.start })),
   };
 }
 

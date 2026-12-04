@@ -3,8 +3,8 @@ import { mutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { clean, dropWins, own, personFor, requireMember, resolveOwner, vOwnerArg } from "./lib";
 
-/** The most goals a month can hold, like the four boxes of the paper planner. */
-const GOALS_PER_MONTH = 4;
+/** The most goals a month can hold. The app keeps the same limit (GOALS_PER_MONTH in src/lib/twodo/data.ts). */
+const GOALS_PER_MONTH = 8;
 
 const monthGoals = async (ctx: MutationCtx, boardId: Id<"boards">, month: string) =>
   (await ctx.db.query("goals").withIndex("by_board", (q) => q.eq("boardId", boardId)).collect()).filter((g) => g.month === month);
@@ -54,10 +54,12 @@ export const update = mutation({
     end: v.optional(v.string()),
     reward: v.optional(v.string()),
   },
-  handler: async (ctx, { id, by, ...change }) => {
+  handler: async (ctx, { id, by, title, ...change }) => {
     const m = await requireMember(ctx);
     const goal = await own(ctx, m, "goals", id);
-    await ctx.db.patch("goals", goal._id, { ...change, ...(by ? { by: resolveOwner(m, by) } : {}) });
+    // A title is tidied like a new goal's, and an empty one is ignored rather than saved.
+    const named = title === undefined ? {} : clean(title) ? { title: clean(title) } : {};
+    await ctx.db.patch("goals", goal._id, { ...change, ...named, ...(by ? { by: resolveOwner(m, by) } : {}) });
   },
 });
 

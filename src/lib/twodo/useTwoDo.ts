@@ -14,6 +14,8 @@ import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, wee
 import { edit, idFor, isLoaded, isTemp, partnerOf, tempId, toBoard } from "./sync";
 import { GOAL_PATH, goalTabOf, VIEW_PATH, viewOf, type GoalTab } from "./routes";
 import { copy } from "./copy";
+import { repeatPhrase, weekdayIndex } from "./repeat";
+import { squarePhoto } from "./photo";
 
 export type Screen = "loading" | "lock" | "create" | "app";
 export type { GoalTab, View } from "./routes";
@@ -35,7 +37,6 @@ type Ui = {
   openNote: string | null;
   noteInput: string;
   burst: number;
-  burstOn: boolean;
   justDone: string | null;
   toast: string;
   toastN: number;
@@ -47,7 +48,7 @@ const PREFS_KEY = "twodo-prefs";
 const OLD_KEY = "twodo-board-v2";
 const PREFS = ["goalMonth"] as const satisfies readonly (keyof Ui)[];
 
-const EMPTY: Board = { tasks: [], goals: [], years: {}, habits: [], wins: [], reflections: {} };
+const EMPTY: Board = { tasks: [], goals: [], years: {}, habits: [], wins: [], reflections: {}, routines: [] };
 
 function initialUi(): Ui {
   const today = todayIso();
@@ -63,7 +64,6 @@ function initialUi(): Ui {
     openNote: null,
     noteInput: "",
     burst: 0,
-    burstOn: false,
     justDone: null,
     toast: "",
     toastN: 0,
@@ -103,7 +103,7 @@ function streakFor(tasks: Task[], who: Who, today: string) {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
-export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
+export function useTwoDo() {
   const [ui, setUi] = useState<Ui>(initialUi);
   const router = useRouter();
   const pathname = usePathname();
@@ -185,6 +185,47 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     ),
     removeTask: useMutation(api.tasks.remove).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({ tasks: r.tasks.filter((t) => t._id !== a.id) })),
+    ),
+    photoUploadUrl: useMutation(api.profile.photoUploadUrl),
+    setPhoto: useMutation(api.profile.setPhoto),
+    removePhoto: useMutation(api.profile.removePhoto).withOptimisticUpdate((st) =>
+      edit(st, (r) => ({
+        me: { ...r.me, photo: "" },
+        board: { ...r.board, members: r.board.members.map((x) => (x.id === r.me.id ? { ...x, photo: "" } : x)) },
+      })),
+    ),
+    setName: useMutation(api.profile.setName).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const displayName = a.name.trim().replace(/\s+/g, " ").slice(0, 40);
+        return {
+          me: { ...r.me, displayName },
+          board: { ...r.board, members: r.board.members.map((x) => (x.id === r.me.id ? { ...x, displayName } : x)) },
+        };
+      }),
+    ),
+    addRoutine: useMutation(api.routines.add).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const id = tempId<"routines">();
+        const title = a.title.trim();
+        const routine = { _id: id, _creationTime: Date.now(), boardId: r.board.id, title, by: r.me.id, days: a.days, start: a.start, skipped: [] };
+        // Its first day shows straight away; the rest of the week arrives from the server a moment later.
+        const first = a.days.includes(weekdayIndex(a.start))
+          ? [{ _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title, day: a.start, week: mondayOf(a.start), done: false, by: r.me.id, notes: [], routineId: id }]
+          : [];
+        return { routines: [...r.routines, routine], tasks: [...r.tasks, ...first] };
+      }),
+    ),
+    setRoutineDays: useMutation(api.routines.setDays).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        routines: r.routines.map((x) => (x._id === a.id ? { ...x, days: a.days } : x)),
+        tasks: r.tasks.filter((t) => !(t.routineId === a.id && !t.done && t.day && t.day >= a.today && !a.days.includes(weekdayIndex(t.day)))),
+      })),
+    ),
+    stopRoutine: useMutation(api.routines.stop).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        routines: r.routines.filter((x) => x._id !== a.id),
+        tasks: r.tasks.filter((t) => !(t.routineId === a.id && !t.done && (t.day ?? "") >= a.today)),
+      })),
     ),
     addTask: useMutation(api.tasks.add).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({
@@ -315,13 +356,13 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     join: useMutation(api.boards.join),
   };
 
-  /** Plays the confetti burst, with a toast. */
+  /** Stamps the ticked row (by `justDone`), with a toast. */
   const celebrate = (id: string | null, toast: string) => {
     const n = ui.burst + 1;
-    patch({ burst: n, burstOn: confetti, justDone: id });
+    patch({ burst: n, justDone: id });
     say(toast);
     later(() => {
-      if (uiRef.current.burst === n) patch({ burstOn: false, justDone: null });
+      if (uiRef.current.burst === n) patch({ justDone: null });
     }, copy.burstMs);
     return n;
   };
@@ -364,9 +405,30 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     try {
       const res = await m.join({ key: k });
       if (res === "ok") return patch({ screen: "app", lockError: "", keyInput: "" });
-      fail(res === "full" ? copy.lockErrors.full : copy.lockErrors.unknown);
+      fail(res === "full" ? copy.lockErrors.full : res === "own" ? copy.lockErrors.own : copy.lockErrors.unknown);
     } catch {
       fail("Couldn't reach the board. Check your connection and try again.");
+    }
+  };
+
+  /**
+   * Joins the board your partner made, from a board of your own you're still alone on. With
+   * `bring`, your to-dos, goals, repeats and the rest move across with you. Returns an error to show,
+   * or "" once you're in.
+   */
+  const joinPartner = async (key: string, bring: boolean) => {
+    const k = key.trim();
+    if (!k) return copy.lockErrors.empty;
+    try {
+      const res = await m.join({ key: k, bring });
+      if (res === "ok") {
+        patch({ screen: "app" });
+        say(bring ? "You're on your partner's board, with your things" : "You're on your partner's board");
+        return "";
+      }
+      return res === "full" ? copy.lockErrors.full : res === "own" ? copy.lockErrors.own : copy.lockErrors.unknown;
+    } catch {
+      return "Couldn't reach the board. Check your connection and try again.";
     }
   };
 
@@ -431,6 +493,79 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
   const remove = (id: string) => {
     if (!isTemp(id)) run(m.removeTask({ id: id as Id<"tasks"> }));
   };
+
+  /** Sets the name you go by on the board; an empty name goes back to your Google first name. */
+  const setName = (name: string) => {
+    run(m.setName({ name }));
+    say(name.trim() ? "Name saved" : "Back to your Google name");
+  };
+
+  /**
+   * Crops and shrinks a picked photo, uploads it and makes it your avatar. Resolves true when it's
+   * on, false (after saying why) when it couldn't be used.
+   */
+  const uploadPhoto = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      say("Pick a photo (JPG, PNG or HEIC)");
+      return false;
+    }
+    let blob: Blob;
+    try {
+      blob = await squarePhoto(file);
+    } catch {
+      say("That photo couldn't be opened. Try another one.");
+      return false;
+    }
+    try {
+      const url = await m.photoUploadUrl({});
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+      if (!res.ok) throw new Error(String(res.status));
+      const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+      if ((await m.setPhoto({ storageId })) !== "ok") {
+        say("That photo couldn't be used. Try another one.");
+        return false;
+      }
+      say("Photo updated");
+      return true;
+    } catch {
+      say("Couldn't upload that. Check your connection and try again.");
+      return false;
+    }
+  };
+  const removePhoto = () => {
+    run(m.removePhoto({}));
+    say("Photo removed");
+  };
+
+  // ---- repeating to-dos ----
+  const routineOf = (t: Task) => (t.routineId ? board.routines.find((r) => r.id === t.routineId) : undefined);
+
+  /** Starts a to-do that repeats on `days` (0 is Monday) from `start`. True when it was added. */
+  const addRoutine = (title: string, days: number[], start: string) => {
+    if (!title.trim() || days.length === 0) return false;
+    run(m.addRoutine({ title, days, start }));
+    say(`Repeats ${repeatPhrase(days)}`);
+    return true;
+  };
+  const setRoutineDays = (id: string, days: number[]) => {
+    if (isTemp(id) || days.length === 0) return;
+    run(m.setRoutineDays({ id: id as Id<"routines">, days, today }));
+  };
+  const stopRoutine = (id: string) => {
+    if (isTemp(id)) return;
+    run(m.stopRoutine({ id: id as Id<"routines">, today }));
+    say("Stopped repeating");
+  };
+
+  // Each week's copies of the repeating to-dos are made when that week is opened (this week or
+  // later; past weeks stay as they were). The server never makes a day twice, so calling again is safe.
+  const fillWeek = useMutation(api.routines.fillWeek);
+  const routineKey = board.routines.map((r) => `${r.id}:${r.days.join("")}`).join("|");
+  const hasBoard = !!loaded;
+  useEffect(() => {
+    if (!hasBoard || !routineKey || ui.viewWeek < thisWeek) return;
+    fillWeek({ week: ui.viewWeek, today }).catch(() => {});
+  }, [hasBoard, routineKey, ui.viewWeek, thisWeek, today, fillWeek]);
 
   /** Returns true when a task was added, so the caller can clear its field. */
   const addTask = (title: string, day: string | null) => {
@@ -517,7 +652,7 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     const item = yearPlan(year).bucket.find((b) => b.id === id);
     if (!item || isTemp(id)) return;
     run(m.toggleBucket({ id: id as Id<"bucket">, today }));
-    if (!item.done) celebrate(null, copy.goalDone(item.text));
+    if (!item.done) celebrate(id, copy.goalDone(item.text));
   };
 
   const removeBucket = (_year: number, id: string) => {
@@ -548,11 +683,12 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
 
   // ---- derived ----
   const partner = loaded ? partnerOf(loaded) : undefined;
-  const meName = firstName(data?.me.name ?? "") || "You";
-  const paName = firstName(partner?.name ?? "") || "Partner";
+  // The name each chose on their profile, else the first name from their Google account.
+  const meName = data?.me.displayName || firstName(data?.me.name ?? "") || "You";
+  const paName = partner?.displayName || firstName(partner?.name ?? "") || "Partner";
   const people = {
-    me: { name: meName, initial: meName.charAt(0).toUpperCase(), image: data?.me.image ?? "" },
-    pa: { name: paName, initial: paName.charAt(0).toUpperCase(), image: partner?.image ?? "" },
+    me: { name: meName, initial: meName.charAt(0).toUpperCase(), image: data?.me.image ?? "", photo: data?.me.photo ?? "" },
+    pa: { name: paName, initial: paName.charAt(0).toUpperCase(), image: partner?.image ?? "", photo: partner?.photo ?? "" },
   };
   const holders = loaded?.board.members.length ?? 0;
   const streak = streakFor(board.tasks, "me", today);
@@ -580,6 +716,9 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     newKey,
     holders,
     myName: meName,
+    /** Whether you chose your own name, and the first name from your Google account. */
+    nameChosen: !!data?.me.displayName,
+    googleName: firstName(data?.me.name ?? ""),
     partnerName: paName,
     streak,
     partnerStreak,
@@ -643,6 +782,10 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
     dayTasks,
     backlog,
     archive,
+    /** The repeating to-do a task is a copy of, if any. */
+    routineOf,
+    /** Every repeating to-do on the board, yours and your partner's, oldest first. */
+    routines: board.routines,
     streakShown: streak + (todayCleared ? 1 : 0),
     todayCleared,
     streakHint: copy.streakHint(todayCleared, left),
@@ -658,11 +801,14 @@ export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
       wins: [...board.wins].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1)),
     },
     actions: {
-      signIn, signOut: logOut, unlock, generate, copyKey, showKey,
+      signIn, signOut: logOut, unlock, generate, copyKey, showKey, joinPartner,
       toggle, setDay, assign, remove, addTask, addNote, toggleNote,
       stepWeek, goToday, showWeek, openWeek, openGoalTab,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
       setWord, addBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
+      addRoutine, setRoutineDays, stopRoutine, setName, uploadPhoto, removePhoto,
+      /** Shows a short message in the toast. */
+      say,
     },
   };
 }

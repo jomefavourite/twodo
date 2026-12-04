@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, FlameIcon, KeyIcon, TargetIcon, TrophyIcon } from "../icons";
 import { GoogleG } from "../shared";
+import { InstallButton } from "./InstallButton";
 import { saveStarter } from "@/lib/twodo/starter";
 import { d, useReveal } from "./Landing";
 import "./landing.css";
@@ -14,7 +15,15 @@ import "./landing.css";
 
 type Plan = { goal: string; year: string; month: string; week: string[]; today: string[] };
 
+/** The goals to try. The first one is shown when the page opens. */
 const PRESETS: Plan[] = [
+  {
+    goal: "Read 24 books",
+    year: "Read 24 books this year",
+    month: "Finish 2 books",
+    week: ["Read 100 pages", "Pick next month's books", "No phone in bed"],
+    today: ["Read 20 pages", "Add 3 books to the list", "Charge the e-reader"],
+  },
   {
     goal: "Run a half marathon",
     year: "Run a half marathon by October",
@@ -28,13 +37,6 @@ const PRESETS: Plan[] = [
     month: "Build a simple landing page",
     week: ["Pick a name", "Write the offer in one paragraph", "Ask 5 people what they'd pay"],
     today: ["List 10 name ideas", "Message 2 friends for feedback", "Sketch the page"],
-  },
-  {
-    goal: "Read 24 books",
-    year: "Read 24 books this year",
-    month: "Finish 2 books",
-    week: ["Read 100 pages", "Pick next month's books", "No phone in bed"],
-    today: ["Read 20 pages", "Add 3 books to the list", "Charge the e-reader"],
   },
   {
     goal: "Save for a house",
@@ -86,10 +88,11 @@ export function LandingV2({ onSignIn, error }: { onSignIn: () => void; error?: s
       <header className="sticky top-0 z-50 border-b-2 border-ink bg-[#FBFAF6]/95 backdrop-blur">
         <nav aria-label="Main" className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-3">
           <span className="font-display text-[26px] font-bold tracking-[-0.5px]">TwoDo</span>
-          <div className="flex items-center gap-6 text-[15px] font-bold">
+          <div className="flex items-center gap-6 text-[15px] font-bold max-sm:gap-2">
             <a href="#demo" className="text-ink no-underline hover:underline max-md:hidden">Try it</a>
             <a href="#two" className="text-ink no-underline hover:underline max-md:hidden">Better with two</a>
             <a href="#inside" className="text-ink no-underline hover:underline max-md:hidden">What’s inside</a>
+            <InstallButton variant="header" />
             <button type="button" onClick={onSignIn} className="rounded-full border-2 border-ink bg-ink px-4 py-2 text-[15px] font-bold text-white hover:bg-coral">
               Sign up free
             </button>
@@ -214,7 +217,7 @@ export function LandingV2({ onSignIn, error }: { onSignIn: () => void; error?: s
             {[
               {
                 icon: <TargetIcon size={24} />, tint: "bg-pink", title: "Plan",
-                items: ["Word of the year and a bucket list", "Up to 4 goals a month, in priority order", "Rewards for finishing each goal"],
+                items: ["Word of the year and a bucket list", "Up to 8 goals a month, in priority order", "Rewards for finishing each goal"],
               },
               {
                 icon: <CheckIcon size={24} strokeWidth={3} />, tint: "bg-mint", title: "Do",
@@ -253,6 +256,7 @@ export function LandingV2({ onSignIn, error }: { onSignIn: () => void; error?: s
                 <span className="grid size-7 place-items-center rounded-full border-2 border-ink bg-white"><GoogleG size={16} /></span>
                 Start planning free
               </button>
+              <InstallButton variant="close" />
             </div>
             <dl className="m-0 flex flex-col gap-4 text-[16px]">
               {[

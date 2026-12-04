@@ -1,5 +1,5 @@
 import type { Skin } from "../goals/skin";
-import { ArrowUpIcon, CheckIcon, ChevronIcon, CloseIcon, PlusIcon, StarIcon, TargetIcon, TrophyIcon } from "../icons";
+import { ArrowUpIcon, CheckIcon, ChevronIcon, CloseIcon, PencilIcon, PlusIcon, StarIcon, TargetIcon, TrophyIcon } from "../icons";
 
 const row = "rounded-[16px] border-3 border-ink";
 
@@ -7,10 +7,11 @@ const row = "rounded-[16px] border-3 border-ink";
 export const chunkySkin: Skin = {
   id: "ch",
   gap: "gap-[22px]",
-  panel: "card p-4 sm:p-[22px]",
-  panelAlt: "card bg-butter p-4 sm:p-[22px]",
+  panel: "tile p-4 sm:p-[22px]",
+  panelAlt: "tile bg-butter p-4 sm:p-[22px]",
   panelDone: "bg-mint-soft",
-  panelAdd: "border-dashed",
+  panelAdd: "border-2 border-dashed border-[#d3d1c7]",
+  popup: "rounded-[20px] border-2 border-ink bg-white p-4 text-ink shadow-[0_14px_30px_-12px_rgba(27,26,46,0.4)]",
   h1: "font-display text-[28px] leading-tight font-bold sm:text-[34px]",
   h2: "font-display text-[22px] font-bold sm:text-[26px]",
   h3: "font-display text-xl font-bold",
@@ -18,7 +19,7 @@ export const chunkySkin: Skin = {
   muted: "font-semibold text-muted",
   strong: "font-bold",
   doneText: "text-muted line-through decoration-coral decoration-2",
-  nav: "rounded-full border-3 border-ink bg-white p-1 shadow-chunky-sm",
+  nav: "rounded-full border-2 border-line bg-white p-1",
   tab: "tab max-sm:text-[15px]",
   field: "field",
   fieldSm: "field min-h-11 text-base",
@@ -30,18 +31,16 @@ export const chunkySkin: Skin = {
   addBtnSm: "btn min-h-11 w-11 bg-coral",
   btn: "btn",
   icon: "icon-btn",
-  pill: "rounded-full border-2 border-ink bg-white px-3 py-1.5 text-sm font-extrabold",
-  pillOn: "rounded-full border-2 border-ink bg-sun px-3 py-1 text-sm font-extrabold",
+  pill: "rounded-full border-2 border-ink bg-white px-3 py-1.5 text-sm font-extrabold text-ink",
+  pillOn: "rounded-full border-2 border-ink bg-sun px-3 py-1 text-sm font-extrabold text-ink",
   select: "rounded-full border-2 border-ink bg-sun text-sm font-extrabold",
-  ownerWrap: "rounded-full border-2 border-ink bg-white",
-  ownerOn: "rounded-full bg-ink",
   av: "av",
   avPa: "pa",
   avSm: "size-7 text-xs",
   row: `${row} bg-cream`,
   rowDone: `${row} bg-done`,
   rowAuto: `${row} bg-butter`,
-  empty: "rounded-[18px] border-[2.5px] border-dashed border-ink font-bold",
+  empty: "rounded-[18px] border-2 border-dashed border-[#d3d1c7] font-bold text-muted",
   badge: "-rotate-3 rounded-[14px] border-3 border-ink bg-sun font-display text-lg font-bold",
   count: "rounded-full border-2 border-ink px-3 py-0.5 text-sm font-extrabold",
   dateTag: "rounded-xl border-2 border-ink bg-white font-extrabold",
@@ -53,10 +52,10 @@ export const chunkySkin: Skin = {
   habitOn: "rounded-[10px] border-2 border-ink bg-mint text-ink",
   habitOff: "rounded-[10px] border-2 border-line bg-white text-muted",
   habitToday: "outline-3 outline-offset-1 outline-ink",
-  month: "rounded-[20px] border-3 border-ink",
-  monthNow: "bg-sun shadow-chunky-sm",
-  monthPast: "bg-done",
-  monthFuture: "bg-cream",
+  month: "rounded-[20px] border-2",
+  monthNow: "border-sun bg-butter",
+  monthPast: "border-transparent bg-done",
+  monthFuture: "border-line bg-[#fbfaf6] hover:border-[#d3d1c7]",
   monthTag: "rounded-full border-2 border-ink bg-white px-2 py-px text-[11px] font-extrabold",
   check: ({ pressed, label, onClick }) => (
     <button className="check size-10" aria-pressed={pressed} aria-label={label} onClick={onClick}>
@@ -73,5 +72,6 @@ export const chunkySkin: Skin = {
     trophy: (n) => <TrophyIcon size={n} className="text-ink" />,
     star: (n) => <StarIcon size={n} />,
     target: (n) => <TargetIcon size={n} />,
+    edit: (n) => <PencilIcon size={n} />,
   },
 };

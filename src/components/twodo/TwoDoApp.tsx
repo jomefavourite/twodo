@@ -8,6 +8,7 @@ import { useTwoDo } from "@/lib/twodo/useTwoDo";
 import { AppContext } from "./appContext";
 import { LandingV2 } from "./landing/LandingV2";
 import { ChunkyTheme } from "./chunky/ChunkyTheme";
+import { BoardSkeleton } from "./BoardSkeleton";
 
 let convex: ConvexReactClient | undefined;
 /** Created on first use in the browser, so importing this module on the server opens no connection. */
@@ -16,6 +17,8 @@ const convexClient = () => (convex ??= new ConvexReactClient(process.env.NEXT_PU
 /** The shared board, kept by the layout so it survives moving between pages. */
 function Board({ children }: { children: ReactNode }) {
   const app = useTwoDo();
+  // Still checking sign-in or fetching the board: the same frame the server drew, so nothing flashes.
+  if (app.s.screen === "loading") return <BoardSkeleton />;
   // Signed out: the landing page, in one look for everyone, with sign-up buttons throughout.
   if (app.s.screen === "lock" && !app.signedIn) return <LandingV2 onSignIn={app.actions.signIn} error={app.s.lockError} />;
 

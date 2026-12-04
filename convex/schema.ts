@@ -9,6 +9,10 @@ export default defineSchema({
     name: v.optional(v.string()),
     email: v.optional(v.string()),
     image: v.optional(v.string()),
+    /** The name they chose to go by. Google's `name` is refreshed on every sign-in; this never is. */
+    displayName: v.optional(v.string()),
+    /** A photo they uploaded for their avatar; without one, their initial is shown. */
+    photo: v.optional(v.id("_storage")),
     /** The one board this person is on. */
     boardId: v.optional(v.id("boards")),
   }),
@@ -34,9 +38,28 @@ export default defineSchema({
     by: v.id("users"),
     notes: v.array(v.object({ by: v.id("users"), text: v.string() })),
     goalId: v.optional(v.id("goals")),
+    /** Set when this to-do is one day's copy of a repeating to-do. */
+    routineId: v.optional(v.id("routines")),
   })
     .index("by_board", ["boardId"])
-    .index("by_goal", ["goalId"]),
+    .index("by_goal", ["goalId"])
+    .index("by_routine_day", ["routineId", "day"]),
+
+  /**
+   * A to-do that comes back on set days of the week, like "Read for 20 minutes" every day. Each
+   * day's copy is an ordinary task with `routineId`, made a week at a time (see routines.ts).
+   */
+  routines: defineTable({
+    boardId: v.id("boards"),
+    title: v.string(),
+    by: v.id("users"),
+    /** The days of the week it repeats on: 0 is Monday, 6 is Sunday. */
+    days: v.array(v.number()),
+    /** ISO date of its first day. */
+    start: v.string(),
+    /** Days whose copy was deleted or moved on purpose, so it isn't made again. */
+    skipped: v.array(v.string()),
+  }).index("by_board", ["boardId"]),
 
   goals: defineTable({
     boardId: v.id("boards"),

@@ -35,7 +35,7 @@ export function resolveOwner(m: Member, by: "me" | "pa" | "both"): Id<"users"> |
 /** The person a win or step is credited to when its owner is "both": whoever acted. */
 export const personFor = (m: Member, by: Id<"users"> | "both") => (by === "both" ? m.userId : by);
 
-type BoardTable = "tasks" | "goals" | "bucket" | "habits" | "wins";
+type BoardTable = "tasks" | "goals" | "bucket" | "habits" | "wins" | "routines";
 
 /** Loads a document and checks it belongs to the caller's board. */
 export async function own<T extends BoardTable>(ctx: QueryCtx | MutationCtx, m: Member, table: T, id: Id<T>) {

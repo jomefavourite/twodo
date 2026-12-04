@@ -91,6 +91,33 @@ export const UndoIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const PencilIcon = (p: IconProps) => (
+  <Svg size={18} {...p}>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" />
+  </Svg>
+);
+
+export const RepeatIcon = (p: IconProps) => (
+  <Svg size={18} {...p}>
+    <path d="M17 2.5 20.5 6 17 9.5" /><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" />
+    <path d="M7 21.5 3.5 18 7 14.5" /><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" />
+  </Svg>
+);
+
+export const CameraIcon = (p: IconProps) => (
+  <Svg size={18} {...p}>
+    <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z" />
+    <circle cx="12" cy="12.5" r="3.5" />
+  </Svg>
+);
+
+export const TrashIcon = (p: IconProps) => (
+  <Svg size={20} {...p}>
+    <path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" />
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" />
+  </Svg>
+);
+
 export const CheckIcon = (p: IconProps) => (
   <Svg strokeWidth={3.4} {...p}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -157,5 +184,21 @@ export const ArrowUpIcon = (p: IconProps) => (
 export const SendIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 12h12M12 6l6 6-6 6" />
+  </Svg>
+);
+
+/** A phone with an arrow coming down onto it: put the app on your home screen. */
+export const InstallIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+    <path d="M12 7v7M9 11l3 3 3-3" />
+  </Svg>
+);
+
+/** The share button on an iPhone: a box with an arrow going up out of it. */
+export const ShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3v12M8 7l4-4 4 4" />
+    <path d="M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" />
   </Svg>
 );

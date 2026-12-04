@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { clean, dropWins, own, requireMember } from "./lib";
+import { skipDay } from "./routines";
 
 const vDay = v.union(v.string(), v.null());
 
@@ -42,6 +43,8 @@ export const setDay = mutation({
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
     const task = await own(ctx, m, "tasks", args.id);
+    // A repeating to-do's copy moved off its day: don't make that day's copy again.
+    if (task.day !== args.day) await skipDay(ctx, task);
     await ctx.db.patch("tasks", task._id, { day: args.day, week: args.week, done: false, doneOn: null });
   },
 });
@@ -61,6 +64,8 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
     const task = await own(ctx, m, "tasks", args.id);
+    // Deleting one day of a repeating to-do skips that day; the rest keep coming.
+    await skipDay(ctx, task);
     await ctx.db.delete("tasks", task._id);
   },
 });

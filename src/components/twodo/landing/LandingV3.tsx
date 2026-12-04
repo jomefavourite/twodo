@@ -168,7 +168,7 @@ export function LandingV3({ onSignIn }: { onSignIn: () => void }) {
           <ol className="m-0 mt-10 grid list-none gap-4 p-0 md:grid-cols-4">
             {[
               { when: "Year", icon: <StarIcon size={20} />, tint: "bg-sun", what: "Name it", tags: ["Word of the year", "Bucket list", "12-month view"] },
-              { when: "Month", icon: <TargetIcon size={20} />, tint: "bg-pink", what: "Aim it", tags: ["Up to 4 goals", "Rewards", "Habit tracker"] },
+              { when: "Month", icon: <TargetIcon size={20} />, tint: "bg-pink", what: "Aim it", tags: ["Up to 8 goals", "Rewards", "Habit tracker"] },
               { when: "Week", icon: <CheckIcon size={20} strokeWidth={3} />, tint: "bg-mint", what: "Plan it", tags: ["Steps become to-dos", "Notes", "Week archive"] },
               { when: "Today", icon: <FlameIcon size={20} strokeWidth={2.4} />, tint: "bg-coral", what: "Do it", tags: ["Streaks", "Celebrations", "Win log"] },
             ].map((r, i) => (

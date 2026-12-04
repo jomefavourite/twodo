@@ -17,7 +17,13 @@ import {
   yearOf,
 } from "@/lib/twodo/dates";
 import type { GoalInfo, GoalTab, TwoDo } from "@/lib/twodo/useTwoDo";
+import { CheckIcon, ChevronIcon, TrashIcon, UndoIcon } from "../icons";
+import { MoreMenu } from "../MoreMenu";
+import { WhoFilter, type WhoShown } from "../WhoFilter";
+import { Stamp } from "../Stamp";
+import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { WORDS, type Skin } from "./skin";
+import { Face } from "../Face";
 
 type P = { app: TwoDo; k: Skin };
 
@@ -33,20 +39,21 @@ const w = (k: Skin) => ({ ...WORDS, ...k.words });
 /** The Goals tab: year, month planner, win log and reflections, in the look of the active theme. */
 export function GoalsView({ app, k }: P) {
   const { s } = app;
+  const sky = useSky();
   return (
-    <div className={`flex flex-col ${k.gap}`}>
-      <GoalsBar app={app} k={k} />
+    <SkyPage sky={sky} label="Goal planner" band={<GoalsBar app={app} k={k} />} sheetClassName={`flex flex-col ${k.gap}`}>
       {s.goalTab === "year" && <YearView app={app} k={k} />}
       {s.goalTab === "month" && <MonthPlanner app={app} k={k} />}
       {s.goalTab === "wins" && <WinLog app={app} k={k} />}
       {s.goalTab === "reflect" && <Reflections app={app} k={k} />}
-    </div>
+    </SkyPage>
   );
 }
 
 /**
- * The one bar at the top of every goal page: the period on the left (tap it to jump to any month),
- * the goal pages on the right. The pages are small chips so they don't compete with the main nav.
+ * The header of every goal page, on the sky band: the period on the left (tap it to jump to any
+ * month), the goal pages on the right. The pages are small chips so they don't compete with the
+ * main nav.
  */
 function GoalsBar({ app, k }: P) {
   const { s, goal, actions } = app;
@@ -60,11 +67,11 @@ function GoalsBar({ app, k }: P) {
   const away = byYear ? goal.year !== yearOf(app.today) : goal.month !== thisMonth;
 
   return (
-    // Raised above the cards below it, so the month picker can open over them.
-    <section className={`relative z-20 flex flex-col gap-3 ${k.panelAlt}`} aria-label="Goal planner">
+    <div className="flex flex-col gap-3">
+      <SkyLabel>{tab === "wins" ? "look what you did" : tab === "reflect" ? "looking back" : byYear ? "the year ahead" : "this month's plan"}</SkyLabel>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         {tab === "wins" ? (
-          <h2 className={`m-0 ${k.h2}`}>{w(k).winLog}</h2>
+          <h2 className={`m-0 ${BAND_TITLE}`}>{w(k).winLog}</h2>
         ) : (
           // The month picker opens from the start of this group, so it stays on screen on phones.
           <span className="relative flex items-center gap-1">
@@ -112,9 +119,12 @@ function GoalsBar({ app, k }: P) {
           </span>
         </div>
       )}
-    </section>
+    </div>
   );
 }
+
+/** The size of a page's title on the sky band, the same as "This week" and "The done pile". */
+const BAND_TITLE = "font-display text-[30px] leading-tight font-bold sm:text-[44px]";
 
 /** The period title as a button; it opens a calendar of months to jump straight to one. */
 function PeriodPicker({ app, k, label }: P & { label: string }) {
@@ -150,7 +160,7 @@ function PeriodPicker({ app, k, label }: P & { label: string }) {
     <div ref={root}>
       <h2 className="m-0">
         <button
-          className={`flex items-center gap-1.5 rounded-xl px-1 text-left ${k.h1}`}
+          className={`flex items-center gap-1.5 rounded-xl px-1 text-left ${BAND_TITLE}`}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => {
@@ -163,7 +173,7 @@ function PeriodPicker({ app, k, label }: P & { label: string }) {
         </button>
       </h2>
       {open && (
-        <div role="dialog" aria-label="Jump to a month" className={`absolute top-full left-0 z-30 mt-2 flex w-[min(330px,calc(100vw-56px))] flex-col gap-3 ${k.panel}`}>
+        <div role="dialog" aria-label="Jump to a month" className={`absolute top-full left-0 z-50 mt-2 flex w-[min(330px,calc(100vw-56px))] flex-col gap-3 ${k.popup}`}>
           <div className="flex items-center justify-between gap-2">
             <button className={`${k.icon} size-10`} onClick={() => setYear((y) => y - 1)} aria-label="Previous year">
               {k.icons.left(20)}
@@ -210,39 +220,47 @@ export function OwnerAvatar({ app, k, by, small }: P & { by: Owner; small?: bool
   if (by === "both")
     return (
       <span className="flex flex-none" title={`${people.me.name} and ${people.pa.name}`}>
-        <span className={`${k.av} ${size}`}>{people.me.initial}</span>
-        <span className={`${k.av} ${k.avPa} -ml-2.5 ${size}`}>{people.pa.initial}</span>
+        <Face person={people.me} className={`${k.av} ${size}`} />
+        <Face person={people.pa} className={`${k.av} ${k.avPa} -ml-2.5 ${size}`} />
       </span>
     );
   return (
-    <span className={`${k.av} ${by === "pa" ? k.avPa : ""} ${size}`} title={people[by].name}>
-      {people[by].initial}
-    </span>
+    <Face person={people[by]} className={`${k.av} ${by === "pa" ? k.avPa : ""} ${size}`} title={people[by].name} />
   );
 }
 
+/**
+ * Who something belongs to: you, your partner or both. Until your partner has joined the board there
+ * is no one to give it to, so their option waits (the server would turn it down) and says why.
+ */
 function OwnerPicker({ app, k, value, onChange, label }: P & { value: Owner; onChange: (o: Owner) => void; label: string }) {
-  const opts: [Owner, string][] = [
-    ["me", app.people.me.name],
-    ["pa", app.people.pa.name],
-    ["both", "Both"],
-  ];
+  const pa = app.people.pa.name;
+  const waiting = app.s.holders < 2;
+  const short: Record<Owner, string> = { me: "You", pa, both: "Both" };
+  const items = ([
+    ["me", "You"],
+    ["pa", waiting ? `${pa} (not joined yet)` : pa],
+    ["both", "Both of you"],
+  ] as [Owner, string][]).map(([id, name]) => ({
+    label: name,
+    icon: <OwnerAvatar app={app} k={k} by={id} small />,
+    checked: value === id,
+    muted: id === "pa" && waiting,
+    run: () => (id === "pa" && waiting ? app.actions.say(`${pa} hasn't joined yet. Share your board key first.`) : onChange(id)),
+  }));
+
+  // One chip showing whose it is (faces and name); tapping it opens the three choices.
   return (
-    <div role="group" aria-label={label} className={`flex flex-none gap-0.5 p-0.5 ${k.ownerWrap}`}>
-      {opts.map(([id, name]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={value === id}
-          aria-label={name}
-          title={name}
-          onClick={() => onChange(id)}
-          className={`grid h-9 min-w-9 place-items-center px-1 ${value === id ? k.ownerOn : ""}`}
-        >
-          <OwnerAvatar app={app} k={k} by={id} small />
-        </button>
-      ))}
-    </div>
+    <MoreMenu
+      label={`${label} ${short[value]}. Change it`}
+      menuLabel={label}
+      items={items}
+      triggerClassName="flex h-10 max-w-[180px] items-center gap-1.5 rounded-full border-2 border-line bg-white py-1 pr-2.5 pl-1 text-[14px] font-bold text-ink hover:border-ink aria-expanded:border-ink"
+    >
+      <OwnerAvatar app={app} k={k} by={value} small />
+      <span className="min-w-0 truncate">{short[value]}</span>
+      <ChevronIcon size={14} strokeWidth={3} className="flex-none rotate-90 text-muted" />
+    </MoreMenu>
   );
 }
 
@@ -286,10 +304,10 @@ function AddLine({
   );
 }
 
-function Bar({ k, pct, done, thin }: { k: Skin; pct: number; done?: boolean; thin?: boolean }) {
+function Bar({ k, pct, done, thin, fill }: { k: Skin; pct: number; done?: boolean; thin?: boolean; fill?: string }) {
   return (
     <div className={`overflow-hidden ${thin ? k.trackThin : k.track}`}>
-      <div className={`h-full transition-[width] duration-500 ${done ? k.fillDone : k.fill}`} style={{ width: `${pct}%` }} />
+      <div className={`h-full transition-[width] duration-500 ${done ? k.fillDone : (fill ?? k.fill)}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -330,6 +348,148 @@ function Switcher({ k, label, onPrev, onNext, prevLabel, nextLabel }: { k: Skin;
   );
 }
 
+/** Matches the cap the server puts on the word for the year. */
+const WORD_MAX = 80;
+
+/**
+ * The word for the year, set like a title on a butter card. It's written once and kept: Edit opens
+ * it with Save and Cancel (Enter saves, Escape cancels), so a stray tap can't change it.
+ */
+function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
+  const { actions } = app;
+  const [editing, setEditing] = useState(!word);
+  const [draft, setDraft] = useState(word);
+  const field = useRef<HTMLInputElement>(null);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+
+  useEffect(() => {
+    if (!opened.current) return;
+    (editing ? field.current : editBtn.current)?.focus();
+  }, [editing]);
+
+  const open = () => {
+    opened.current = true;
+    setDraft(word);
+    setEditing(true);
+  };
+  const close = () => {
+    opened.current = true;
+    setEditing(false);
+  };
+  const save = () => {
+    const next = draft.trim().replace(/\s+/g, " ");
+    if (!next) return actions.say("Write a word first");
+    if (next !== word) actions.setWord(year, next);
+    close();
+  };
+
+  return (
+    // A wide banner across the top of the year: the word on the left, what it's for beside it, and
+    // Edit in the corner. On phones the two stack.
+    <section
+      className="relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-[26px] bg-butter p-5 sm:p-6 md:flex-row md:items-center md:gap-10 md:pr-36"
+      aria-labelledby={`${k.id}-word-h`}
+    >
+      {/* A soft sun in the corner, for a little warmth. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 size-36 rounded-full bg-sun/35" />
+      <span aria-hidden="true" className="pointer-events-none absolute -top-2 -right-2 size-20 rounded-full bg-sun/45" />
+
+      {!editing && word && (
+        <button
+          ref={editBtn}
+          type="button"
+          className={`${k.pill} absolute top-4 right-4 z-10 flex items-center gap-1.5 sm:top-5 sm:right-5`}
+          onClick={open}
+          aria-label={`Edit the word for ${year}`}
+        >
+          {k.icons.edit(16)} Edit
+        </button>
+      )}
+
+      <div className={`relative flex min-w-0 flex-col gap-1 ${editing || !word ? "md:flex-1" : ""}`}>
+        <h2 id={`${k.id}-word-h`} className={`m-0 ${k.label} !text-coral`}>word for {year}</h2>
+        {!editing && word ? (
+          // On phones Edit sits in the corner above, so the word starts just below it.
+          <div className="max-md:pt-2.5">
+            <p className="m-0 font-display text-[40px] leading-[1.05] font-bold tracking-tight break-words sm:text-[48px]">{word}</p>
+            {/* Tall enough for the wave's dips and the line's thickness (y 1.75–14.25), so nothing is clipped. */}
+            <svg viewBox="0 0 160 16" preserveAspectRatio="none" aria-hidden="true" className="mt-1 h-4 w-[min(100%,220px)] overflow-visible">
+              <path d="M2 8c14-6 26-6 40 0s26 6 40 0 26-6 40 0 26 6 36 0" fill="none" stroke="var(--color-coral)" strokeWidth="3.5" strokeLinecap="round" />
+            </svg>
+          </div>
+        ) : (
+          <div className="mt-1 flex flex-col gap-2">
+            <label htmlFor={`${k.id}-word`} className="sr-only">Word for {year}</label>
+            <input
+              ref={field}
+              id={`${k.id}-word`}
+              className={k.wordField}
+              placeholder="One word or phrase"
+              maxLength={WORD_MAX}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  // Stop the key here, or it lands on the Edit button that gets focus and reopens this.
+                  e.preventDefault();
+                  save();
+                }
+                if (e.key === "Escape" && word) close();
+              }}
+            />
+            <div className="flex justify-end gap-2">
+              {word && (
+                <button type="button" className={k.pill} onClick={close}>
+                  Cancel
+                </button>
+              )}
+              <button type="button" className={k.pillOn} onClick={save}>
+                Save word
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <p className={`relative m-0 max-w-[420px] text-[15px] ${k.muted} md:border-l-2 md:border-sun/60 md:pl-6`}>
+        The idea you want to steer {year} by. It shows at the top of every month.
+      </p>
+    </section>
+  );
+}
+
+type BucketItem = ReturnType<TwoDo["goal"]["yearPlan"]>["bucket"][number];
+
+/** One thing on the bucket list: a small tick, the text, whose it is, and delete on hover. */
+function BucketRow({ app, k, year, item: b }: P & { year: number; item: BucketItem }) {
+  const { actions } = app;
+  return (
+    <li className={`group relative flex min-h-12 items-center gap-3 border-b border-line py-1.5 ${app.s.justDone === b.id ? "stamp-thud" : ""}`}>
+      <Stamp key={app.s.burst} on={app.s.justDone === b.id} />
+      <button
+        type="button"
+        className="check size-8 flex-none"
+        aria-pressed={b.done}
+        aria-label={`Mark ${b.text} as ${b.done ? "not done" : "done"}`}
+        onClick={() => actions.toggleBucket(year, b.id)}
+      >
+        <CheckIcon size={16} className="text-ink" />
+      </button>
+      <span className={`min-w-0 flex-1 leading-snug break-words [overflow-wrap:anywhere] ${k.strong} ${b.done ? k.doneText : ""}`}>{b.text}</span>
+      <OwnerAvatar app={app} k={k} by={b.by} small />
+      <button
+        type="button"
+        className={`${k.icon} size-8 flex-none sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100`}
+        onClick={() => actions.removeBucket(year, b.id)}
+        aria-label={`Delete ${b.text}`}
+      >
+        {k.icons.close(16)}
+      </button>
+    </li>
+  );
+}
+
 function YearView({ app, k }: P) {
   const { goal, actions } = app;
   const year = goal.year;
@@ -340,44 +500,40 @@ function YearView({ app, k }: P) {
 
   return (
     <div className={`flex flex-col ${k.gap}`}>
-      <div className={`flex flex-col min-[961px]:flex-row min-[961px]:items-start ${k.gap}`}>
-        <section className={`${k.panelAlt} flex min-w-0 flex-col gap-3 min-[961px]:flex-[1_1_340px]`} aria-labelledby={`${k.id}-word-h`}>
-          <h2 id={`${k.id}-word-h`} className={`m-0 ${k.h3}`}>Word for {year}</h2>
-          <label htmlFor={`${k.id}-word`} className="sr-only">Word for {year}</label>
-          <input
-            id={`${k.id}-word`}
-            className={k.wordField}
-            placeholder="One word or phrase"
-            value={plan.word}
-            onChange={(e) => actions.setWord(year, e.target.value)}
-          />
-          <p className={`m-0 text-[15px] ${k.muted}`}>The idea you want to steer {year} by. It shows at the top of every month.</p>
-        </section>
+      <WordCard key={year} app={app} k={k} year={year} word={plan.word} />
 
-        <section className={`${k.panel} flex min-w-0 flex-col gap-3 min-[961px]:flex-[999_1_560px]`} aria-labelledby={`${k.id}-bucket-h`}>
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 id={`${k.id}-bucket-h`} className={`m-0 ${k.h2}`}>Bucket list of the year</h2>
-            <span className={k.count}>
-              {ticked}/{plan.bucket.length}
-            </span>
+      <section className={`${k.panel} flex min-w-0 flex-col gap-4`} aria-labelledby={`${k.id}-bucket-h`}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <span className={k.label}>things to do in {year}</span>
+            <h2 id={`${k.id}-bucket-h`} className={`m-0 ${k.h2}`}>Bucket list</h2>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          {plan.bucket.length > 0 && (
+            <div className="flex min-w-[160px] flex-1 items-center gap-2.5 sm:max-w-[240px]">
+              <span className="flex-1">
+                <Bar k={k} pct={Math.round((ticked / plan.bucket.length) * 100)} done={ticked === plan.bucket.length} thin fill="bg-mint" />
+              </span>
+              <span className={`text-sm whitespace-nowrap ${k.strong}`}>
+                {ticked} of {plan.bucket.length} done
+              </span>
+            </div>
+          )}
+        </div>
+        {plan.bucket.length === 0 ? (
+          <p className={`m-0 px-4 py-5 text-center text-[15px] ${k.empty}`}>Dream up a few things you want to do this year, together or on your own.</p>
+        ) : (
+          // A light checklist rather than a box per item, so a long list stays short: thin lines
+          // between rows, and two or three columns on wider screens.
+          <ul className="m-0 grid list-none gap-x-8 p-0 sm:grid-cols-2 xl:grid-cols-3">
             {plan.bucket.map((b) => (
-              <div key={b.id} className={`flex items-center gap-2.5 p-2 ${b.done ? k.rowDone : k.row}`}>
-                {k.check({ pressed: b.done, label: `Mark ${b.text} as ${b.done ? "not done" : "done"}`, onClick: () => actions.toggleBucket(year, b.id) })}
-                <span className={`min-w-0 flex-1 leading-snug ${k.strong} ${b.done ? k.doneText : ""}`}>{b.text}</span>
-                <OwnerAvatar app={app} k={k} by={b.by} small />
-                <button className={`${k.icon} size-9`} onClick={() => actions.removeBucket(year, b.id)} aria-label={`Delete ${b.text}`}>
-                  {k.icons.close(18)}
-                </button>
-              </div>
+              <BucketRow key={b.id} app={app} k={k} year={year} item={b} />
             ))}
-          </div>
-          <AddLine k={k} id={`${k.id}-bucket`} label="Add to the bucket list" placeholder="Something to do this year" onAdd={(t) => actions.addBucket(year, t, bucketBy)}>
-            <OwnerPicker app={app} k={k} value={bucketBy} onChange={setBucketBy} label="Whose is it?" />
-          </AddLine>
-        </section>
-      </div>
+          </ul>
+        )}
+        <AddLine k={k} id={`${k.id}-bucket`} label="Add to the bucket list" placeholder="Something to do this year" onAdd={(t) => actions.addBucket(year, t, bucketBy)}>
+          <OwnerPicker app={app} k={k} value={bucketBy} onChange={setBucketBy} label="Whose is it?" />
+        </AddLine>
+      </section>
 
       <section className={`${k.panel} flex flex-col gap-4`} aria-labelledby={`${k.id}-glance-h`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -439,14 +595,34 @@ function MonthPlanner({ app, k }: P) {
   const month = goal.month;
   const goals = goal.goalsFor(month);
   const [newBy, setNewBy] = useState<Owner>("me");
+  const [show, setShow] = useState<WhoShown>("all");
+  // A shared goal ("both") is yours and your partner's, so it shows under either of you.
+  const mine = (w: Who) => goals.filter((g) => g.by === w || g.by === "both");
+  const shown = show === "all" ? goals : mine(show);
+  const filters = app.s.holders >= 2 || goals.some((g) => g.by !== "me");
 
   return (
     <div className={`flex flex-col ${k.gap}`}>
       <div className={`flex flex-col min-[961px]:flex-row min-[961px]:items-start ${k.gap}`}>
         <div className={`flex min-w-0 flex-col min-[961px]:flex-[999_1_560px] ${k.gap}`}>
-          {goals.map((g, i) => (
-            <GoalCard key={g.id} app={app} k={k} g={g} first={i === 0} last={i === goals.length - 1} />
+          {filters && goals.length > 0 && (
+            <WhoFilter
+              value={show}
+              onChange={setShow}
+              counts={{ all: goals.length, me: mine("me").length, pa: mine("pa").length }}
+              partner={app.people.pa.name}
+              label="Show goals for"
+            />
+          )}
+          {/* Moving up and down is by place in the whole month, even while filtered. */}
+          {shown.map((g) => (
+            <GoalCard key={g.id} app={app} k={k} g={g} first={g.id === goals[0]?.id} last={g.id === goals[goals.length - 1]?.id} />
           ))}
+          {goals.length > 0 && shown.length === 0 && (
+            <p className={`m-0 p-4 text-center ${k.empty}`}>
+              {show === "me" ? "None of this month’s goals are yours yet." : `None of this month’s goals are ${app.people.pa.name}’s yet.`}
+            </p>
+          )}
 
           {goals.length < GOALS_PER_MONTH ? (
             <section className={`${k.panel} ${k.panelAdd} flex flex-col gap-3`} aria-label="Add a goal">
@@ -461,108 +637,207 @@ function MonthPlanner({ app, k }: P) {
               </AddLine>
             </section>
           ) : (
-            <p className={`m-0 p-4 text-center ${k.empty}`}>Four is a full month. Finish or delete one to add another.</p>
+            <p className={`m-0 p-4 text-center ${k.empty}`}>{GOALS_PER_MONTH} is a full month. Finish or delete one to add another.</p>
           )}
         </div>
 
         <aside className={`flex min-w-0 flex-col min-[961px]:flex-[1_1_320px] ${k.gap}`}>
-          <HabitCard app={app} k={k} by="me" />
-          <HabitCard app={app} k={k} by="pa" />
+          {show !== "pa" && <HabitCard app={app} k={k} by="me" />}
+          {show !== "me" && <HabitCard app={app} k={k} by="pa" />}
         </aside>
       </div>
     </div>
   );
 }
 
-/** A textarea that grows with its text, so long goal titles wrap instead of being cut off. */
-function GoalTitle({ k, id, value, onChange }: { k: Skin; id: string; value: string; onChange: (v: string) => void }) {
+/** Matches the cap the server puts on a goal's title. */
+const GOAL_TITLE_MAX = 300;
+
+/**
+ * Editing a goal's title: a box that grows with the text (and re-measures when the card resizes, so
+ * nothing is ever cut off), with Save and Cancel. Enter saves, Escape cancels.
+ */
+function GoalTitleEditor({
+  k,
+  id,
+  title,
+  onSave,
+  onCancel,
+  onEmpty,
+}: {
+  k: Skin;
+  id: string;
+  title: string;
+  onSave: (title: string) => void;
+  onCancel: () => void;
+  onEmpty: () => void;
+}) {
+  const [draft, setDraft] = useState(title);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
+  const fit = () => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+    // scrollHeight leaves out the border, which border-box sizing counts in the height.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  };
+  useLayoutEffect(fit, [draft]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const save = () => {
+    const next = draft.trim().replace(/\s+/g, " ");
+    if (!next) return onEmpty();
+    onSave(next);
+  };
   return (
-    <textarea
-      ref={ref}
-      id={id}
-      rows={1}
-      className={`min-h-11 min-w-0 flex-1 resize-none overflow-hidden px-1.5 py-1.5 ${k.titleField}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
-      onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-    />
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <label className="sr-only" htmlFor={id}>Goal title</label>
+      <textarea
+        ref={ref}
+        id={id}
+        rows={1}
+        maxLength={GOAL_TITLE_MAX}
+        className={`min-h-11 resize-none overflow-hidden py-2 leading-snug font-bold ${k.textarea}`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            save();
+          }
+          if (e.key === "Escape") onCancel();
+        }}
+      />
+      <div className="flex justify-end gap-2">
+        <button type="button" className={k.pill} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={k.pillOn} onClick={save}>
+          Save title
+        </button>
+      </div>
+    </div>
   );
 }
+
+/**
+ * Each goal's own color, by its place in the month (01 to 08), so the cards are easy to tell apart.
+ * A finished goal turns mint whatever its place.
+ */
+const GOAL_TONES = [
+  { head: "bg-blush", edge: "border-[#ffc9b8]", badge: "bg-coral text-white", fill: "bg-coral" },
+  { head: "bg-butter", edge: "border-[#ffdf8f]", badge: "bg-sun text-ink", fill: "bg-[#f5a300]" },
+  { head: "bg-mint-soft", edge: "border-[#a6e8d8]", badge: "bg-mint text-ink", fill: "bg-mint" },
+  { head: "bg-[#e9edff]", edge: "border-[#c2cbff]", badge: "bg-blue text-white", fill: "bg-blue" },
+  { head: "bg-[#ffe6f2]", edge: "border-[#ffb8dc]", badge: "bg-pink text-ink", fill: "bg-pink" },
+  { head: "bg-[#f1e9ff]", edge: "border-[#d4c2ff]", badge: "bg-[#8b5cf6] text-white", fill: "bg-[#8b5cf6]" },
+  { head: "bg-[#ffecd9]", edge: "border-[#ffc999]", badge: "bg-[#ff9a3d] text-ink", fill: "bg-[#ff9a3d]" },
+  { head: "bg-[#e0f4ff]", edge: "border-[#a8dcff]", badge: "bg-[#38a8e8] text-white", fill: "bg-[#38a8e8]" },
+];
+const DONE_TONE = { head: "bg-mint-soft", edge: "border-mint", badge: "bg-mint text-ink", fill: "bg-mint" };
 
 function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean; last: boolean }) {
   const { actions } = app;
   const ids = `${k.id}-g${g.id}`;
+  const [editing, setEditing] = useState(false);
+  const tone = g.finished ? DONE_TONE : GOAL_TONES[(g.priority - 1) % GOAL_TONES.length];
   return (
-    <section className={`${k.panel} flex flex-col gap-3.5 ${g.finished ? k.panelDone : ""}`} aria-label={g.title}>
-      <div className="flex items-start gap-3">
-        <span className={`grid size-11 flex-none place-items-center ${k.badge}`}>{String(g.priority).padStart(2, "0")}</span>
-        <label className="sr-only" htmlFor={ids}>Goal title</label>
-        <GoalTitle k={k} id={ids} value={g.title} onChange={(title) => actions.updateGoal(g.id, { title })} />
-        <div className="flex flex-none items-center">
-          <button className={`${k.icon} size-9 disabled:opacity-30`} disabled={first} onClick={() => actions.moveGoal(g.id, -1)} aria-label={`Move ${g.title} up`}>
-            {k.icons.up(20)}
-          </button>
-          <button className={`${k.icon} size-9 disabled:opacity-30`} disabled={last} onClick={() => actions.moveGoal(g.id, 1)} aria-label={`Move ${g.title} down`}>
-            {k.icons.down(20)}
-          </button>
-          <button className={`${k.icon} size-9`} onClick={() => actions.removeGoal(g.id)} aria-label={`Delete ${g.title}`}>
-            {k.icons.close(20)}
-          </button>
+    // Not clipped, so the "⋯" menu can open past the card's edge.
+    <section
+      className={`flex flex-col rounded-[26px] border-2 bg-white shadow-[0_14px_32px_-22px_rgba(27,26,46,0.45)] ${tone.edge}`}
+      aria-label={g.title}
+    >
+      {/* ---- the header: number, title, owner and progress, on the goal's own tint ---- */}
+      <div className={`flex flex-col gap-3.5 rounded-t-[24px] px-4 pt-4 pb-4 sm:px-[22px] sm:pt-5 ${tone.head}`}>
+        <div className="flex items-start gap-3">
+          <span className={`grid size-11 flex-none -rotate-3 place-items-center rounded-[14px] border-[2.5px] border-ink font-display text-lg font-bold ${tone.badge}`}>
+            {g.finished ? k.icons.trophy(22) : String(g.priority).padStart(2, "0")}
+          </span>
+          {editing ? (
+            <GoalTitleEditor
+              k={k}
+              id={ids}
+              title={g.title}
+              onSave={(title) => {
+                if (title !== g.title) actions.updateGoal(g.id, { title });
+                setEditing(false);
+              }}
+              onCancel={() => setEditing(false)}
+              onEmpty={() => actions.say("A goal needs a title")}
+            />
+          ) : (
+            <>
+              <h3 className={`m-0 min-w-0 flex-1 self-center leading-snug break-words ${k.h3}`}>{g.title}</h3>
+              <MoreMenu
+                label={`More for ${g.title}`}
+                menuLabel={`Actions for ${g.title}`}
+                items={[
+                  { label: "Edit title", icon: k.icons.edit(18), run: () => setEditing(true) },
+                  ...(first ? [] : [{ label: "Move up", icon: k.icons.up(18), run: () => actions.moveGoal(g.id, -1) }]),
+                  ...(last ? [] : [{ label: "Move down", icon: k.icons.down(18), run: () => actions.moveGoal(g.id, 1) }]),
+                  { label: "Delete goal", icon: <TrashIcon size={18} />, run: () => actions.removeGoal(g.id), danger: true },
+                ]}
+              />
+            </>
+          )}
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <OwnerPicker app={app} k={k} value={g.by} onChange={(by) => actions.updateGoal(g.id, { by })} label={`Owner of ${g.title}`} />
-        <span className="min-w-0 flex-1">
-          <Bar k={k} pct={g.pct} done={g.finished} />
-        </span>
-        <span className={`text-sm ${k.strong}`}>
-          {g.done}/{g.steps.length} steps
-        </span>
-      </div>
-
-      {g.finished && (
-        <div className={`flex items-center gap-2.5 px-3.5 py-2.5 ${k.row} ${k.strong}`}>
-          <span className="flex-none">{k.icons.trophy(24)}</span>
-          <span>
-            Done on {dayDate(g.doneOn!)}
-            {g.reward ? ` · Reward: ${g.reward}` : ""}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <OwnerPicker app={app} k={k} value={g.by} onChange={(by) => actions.updateGoal(g.id, { by })} label={`Owner of ${g.title}`} />
+          <span className="min-w-0 flex-1">
+            <Bar k={k} pct={g.pct} done={g.finished} fill={tone.fill} />
+          </span>
+          <span className={`text-sm ${k.strong}`}>
+            {g.done}/{g.steps.length} steps
           </span>
         </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1.4fr]">
-        <Meta k={k} label="Start" id={`${ids}-s`}>
-          <input id={`${ids}-s`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.start ?? ""} onChange={(e) => actions.updateGoal(g.id, { start: e.target.value })} />
-        </Meta>
-        <Meta k={k} label="End" id={`${ids}-e`}>
-          <input id={`${ids}-e`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.end ?? ""} onChange={(e) => actions.updateGoal(g.id, { end: e.target.value })} />
-        </Meta>
-        <Meta k={k} label="Reward" id={`${ids}-r`} wide>
-          <input
-            id={`${ids}-r`}
-            className={`${k.fieldSm} text-[15px]`}
-            placeholder="A treat when it's done"
-            value={g.reward ?? ""}
-            onChange={(e) => actions.updateGoal(g.id, { reward: e.target.value })}
-          />
-        </Meta>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <h3 className={`m-0 ${k.label}`}>{w(k).steps}</h3>
-        {g.steps.map((t) => (
-          <StepRow key={t.id} app={app} k={k} t={t} month={g.month} />
-        ))}
-        {g.steps.length === 0 && <p className={`m-0 px-3.5 py-3 text-[15px] ${k.empty}`}>Break this into small steps you can put on a week.</p>}
-        <AddLine k={k} id={`${ids}-step`} label={`Add a step to ${g.title}`} placeholder={w(k).stepPlaceholder} onAdd={(text) => actions.addStep(g.id, text)} small />
+      {/* ---- the body: dates, reward and the steps ---- */}
+      <div className="flex flex-col gap-3.5 px-4 pt-4 pb-4 sm:px-[22px] sm:pb-[22px]">
+        {g.finished && (
+          <div className={`flex items-center gap-2.5 px-3.5 py-2.5 ${k.row} ${k.strong}`}>
+            <span className="flex-none">{k.icons.trophy(24)}</span>
+            <span>
+              Done on {dayDate(g.doneOn!)}
+              {g.reward ? ` · Reward: ${g.reward}` : ""}
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1.4fr]">
+          <Meta k={k} label="Start" id={`${ids}-s`}>
+            <input id={`${ids}-s`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.start ?? ""} onChange={(e) => actions.updateGoal(g.id, { start: e.target.value })} />
+          </Meta>
+          <Meta k={k} label="End" id={`${ids}-e`}>
+            <input id={`${ids}-e`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.end ?? ""} onChange={(e) => actions.updateGoal(g.id, { end: e.target.value })} />
+          </Meta>
+          <Meta k={k} label="Reward" id={`${ids}-r`} wide>
+            <input
+              id={`${ids}-r`}
+              className={`${k.fieldSm} text-[15px]`}
+              placeholder="A treat when it's done"
+              value={g.reward ?? ""}
+              onChange={(e) => actions.updateGoal(g.id, { reward: e.target.value })}
+            />
+          </Meta>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <h3 className={`m-0 ${k.label}`}>{w(k).steps}</h3>
+          {g.steps.map((t) => (
+            <StepRow key={t.id} app={app} k={k} t={t} month={g.month} />
+          ))}
+          {g.steps.length === 0 && <p className={`m-0 px-3.5 py-3 text-[15px] ${k.empty}`}>Break this into small steps you can put on a week.</p>}
+          <AddLine k={k} id={`${ids}-step`} label={`Add a step to ${g.title}`} placeholder={w(k).stepPlaceholder} onAdd={(text) => actions.addStep(g.id, text)} small />
+        </div>
       </div>
     </section>
   );
@@ -577,42 +852,47 @@ function Meta({ k, label, id, wide, children }: { k: Skin; label: string; id: st
   );
 }
 
+/**
+ * One action step: tick, title and a "⋯" menu on one line, and under the title where it's planned
+ * (a chip that opens that day or week) or, while it's still loose, a small picker to put it on a week.
+ * Laid out like the bucket list's rows, so nothing wraps onto a line of its own on phones.
+ */
 function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
   const { actions } = app;
-  const openDay = (day: string) => actions.openWeek(mondayOf(day), day);
-  const openWeek = (week: string) => actions.openWeek(week);
+  const planned = t.day ? dayDate(t.day) : t.week ? `Week of ${weekLabel(t.week)}` : null;
+  const openPlan = () => (t.day ? actions.openWeek(mondayOf(t.day), t.day) : t.week && actions.openWeek(t.week));
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 p-2 pl-2.5 ${t.done ? k.rowDone : k.row}`}>
+    <div
+      className={`relative flex items-start gap-3 rounded-[16px] border-2 py-2 pr-1.5 pl-2 transition-colors ${
+        t.done ? "border-transparent bg-mint-soft" : "border-line bg-[#fbfaf6] hover:border-[#d3d1c7]"
+      } ${app.s.justDone === t.id ? "stamp-thud" : ""}`}
+    >
+      <Stamp key={app.s.burst} on={app.s.justDone === t.id} />
       {k.check({ pressed: t.done, label: `Mark ${t.title} as ${t.done ? "not done" : "done"}`, onClick: () => actions.toggle(t.id) })}
-      <span className={`min-w-0 flex-1 ${k.strong} ${t.done ? k.doneText : ""}`}>{t.title}</span>
-      <div className="flex flex-none items-center gap-1.5 max-sm:basis-full max-sm:justify-end">
-        {t.day ? (
-          <button className={k.pill} onClick={() => openDay(t.day!)}>
-            {dayDate(t.day)}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1.5">
+        <span className={`leading-snug break-words [overflow-wrap:anywhere] ${k.strong} ${t.done ? k.doneText : ""}`}>{t.title}</span>
+        {planned ? (
+          <button
+            type="button"
+            onClick={openPlan}
+            title={`Open ${planned}`}
+            className="flex items-center gap-1 rounded-full bg-butter py-0.5 pr-1.5 pl-2.5 text-[13px] font-extrabold text-ink hover:bg-sun"
+          >
+            {planned}
+            <ChevronIcon size={14} strokeWidth={3} />
           </button>
-        ) : t.week ? (
-          <>
-            <button className={k.pill} onClick={() => openWeek(t.week!)}>
-              Week of {weekLabel(t.week)}
-            </button>
-            {!t.done && (
-              <button className={`${k.icon} size-9`} onClick={() => actions.sendStep(t.id, null)} aria-label={`Take ${t.title} off the board`} title="Take it off the board">
-                {k.icons.left(20)}
-              </button>
-            )}
-          </>
         ) : (
           !t.done && (
-            <>
-              <label htmlFor={`${k.id}-sw-${t.id}`} className="sr-only">Send {t.title} to a week</label>
+            <span className="relative flex items-center">
+              <label htmlFor={`${k.id}-sw-${t.id}`} className="sr-only">Put {t.title} on a week</label>
               <select
                 id={`${k.id}-sw-${t.id}`}
-                className={`h-10 max-w-[230px] px-3 ${k.select}`}
+                className="h-7 field-sizing-content cursor-pointer appearance-none rounded-full border-2 border-dashed border-[#d3d1c7] bg-white pr-7 pl-2.5 text-[13px] font-extrabold text-muted hover:border-ink hover:text-ink focus:border-ink focus:text-ink focus:outline-none"
                 value=""
                 onChange={(e) => e.target.value && actions.sendStep(t.id, e.target.value)}
               >
-                <option value="">Send to a week…</option>
+                <option value="">Put on a week</option>
                 {weeksOfMonth(month).map((wk) => (
                   <option key={wk} value={wk}>
                     {wk === app.thisWeek ? "This week · " : ""}
@@ -620,13 +900,21 @@ function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
                   </option>
                 ))}
               </select>
-            </>
+              <ChevronIcon size={13} strokeWidth={3} className="pointer-events-none absolute right-2 rotate-90 text-muted" />
+            </span>
           )
         )}
-        <button className={`${k.icon} size-9`} onClick={() => actions.remove(t.id)} aria-label={`Delete ${t.title}`}>
-          {k.icons.close(18)}
-        </button>
       </div>
+      <MoreMenu
+        label={`More for ${t.title}`}
+        menuLabel={`Actions for ${t.title}`}
+        items={[
+          ...(t.week && !t.day && !t.done
+            ? [{ label: "Take it off the week", icon: <UndoIcon size={18} />, run: () => actions.sendStep(t.id, null) }]
+            : []),
+          { label: "Delete step", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
+        ]}
+      />
     </div>
   );
 }
@@ -639,6 +927,8 @@ function HabitCard({ app, k, by }: P & { by: Who }) {
   const todayNo = monthKey(app.today) === month ? Number(app.today.slice(8, 10)) : 0;
   const ticked = habit?.days ?? [];
   const who = people[by];
+  // Your partner's tracker needs your partner: until they join, it says so instead of failing to save.
+  const waiting = by === "pa" && app.s.holders < 2;
 
   return (
     <section className={`${k.panel} flex flex-col gap-3`} aria-label={`${who.name}'s habit tracker`}>
@@ -650,33 +940,120 @@ function HabitCard({ app, k, by }: P & { by: Who }) {
           {ticked.length}/{n}
         </span>
       </div>
-      <label htmlFor={`${k.id}-hb-${by}`} className="sr-only">Habit for {monthName(month)}</label>
+      {waiting ? (
+        <div className={`flex flex-col items-center gap-3 px-4 py-6 text-center ${k.empty}`}>
+          <p className="m-0">{who.name} can pick a habit here once they join the board.</p>
+          <button type="button" className={k.pill} onClick={actions.showKey}>
+            Share the board key
+          </button>
+        </div>
+      ) : (
+        <>
+          <HabitTitle key={`${month}-${by}`} app={app} k={k} id={`${k.id}-hb-${by}`} month={month} by={by} title={habit?.title ?? ""} />
+          <div className="grid grid-cols-7 gap-1.5">
+            {Array.from({ length: n }, (_, i) => i + 1).map((d) => {
+              const on = ticked.includes(d);
+              return (
+                <button
+                  key={d}
+                  aria-pressed={on}
+                  aria-label={`${monthName(month, "short")} ${d}${on ? ", done" : ""}`}
+                  onClick={() => actions.toggleHabitDay(month, by, d)}
+                  className={`grid aspect-square min-h-9 place-items-center text-[13px] font-extrabold transition-transform hover:-translate-y-0.5 ${on ? k.habitOn : k.habitOff} ${
+                    d === todayNo ? k.habitToday : ""
+                  }`}
+                >
+                  {d}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Matches the cap the server puts on a habit's name. */
+const HABIT_MAX = 120;
+
+/**
+ * A month's habit, written once and then kept. With nothing set it's a field and a Save button; once
+ * saved it reads as plain text, so a stray tap can't change it, and Edit opens it again with Save and
+ * Cancel (Enter saves, Escape cancels).
+ */
+function HabitTitle({ app, k, id, month, by, title }: P & { id: string; month: string; by: Who; title: string }) {
+  const { actions } = app;
+  const [editing, setEditing] = useState(!title);
+  const [draft, setDraft] = useState(title);
+  const field = useRef<HTMLInputElement>(null);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+
+  // Move focus into the field when Edit opens it, and back to Edit when it closes.
+  useEffect(() => {
+    if (!opened.current) return;
+    (editing ? field.current : editBtn.current)?.focus();
+  }, [editing]);
+
+  const start = () => {
+    opened.current = true;
+    setDraft(title);
+    setEditing(true);
+  };
+  const close = () => {
+    opened.current = true;
+    setEditing(false);
+  };
+  const save = () => {
+    const next = draft.trim().replace(/\s+/g, " ");
+    if (!next) return actions.say("Write a habit first");
+    if (next !== title) actions.setHabit(month, by, next);
+    close();
+  };
+
+  if (!editing && title) {
+    return (
+      <div className="flex items-center gap-2 rounded-[14px] bg-cream py-1.5 pr-1.5 pl-3.5">
+        <p className="m-0 min-w-0 flex-1 text-[16px] leading-snug font-bold break-words">{title}</p>
+        <button ref={editBtn} type="button" className={`${k.pill} flex flex-none items-center gap-1.5`} onClick={start} aria-label={`Edit habit: ${title}`}>
+          {k.icons.edit(16)} Edit
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">Habit for {monthName(month)}</label>
       <input
-        id={`${k.id}-hb-${by}`}
+        ref={field}
+        id={id}
         className={k.fieldSm}
         placeholder="One habit to keep all month"
-        value={habit?.title ?? ""}
-        onChange={(e) => actions.setHabit(month, by, e.target.value)}
+        maxLength={HABIT_MAX}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            // Stop the key here, or it lands on the Edit button that gets focus and reopens this.
+            e.preventDefault();
+            save();
+          }
+          if (e.key === "Escape" && title) close();
+        }}
       />
-      <div className="grid grid-cols-7 gap-1.5">
-        {Array.from({ length: n }, (_, i) => i + 1).map((d) => {
-          const on = ticked.includes(d);
-          return (
-            <button
-              key={d}
-              aria-pressed={on}
-              aria-label={`${monthName(month, "short")} ${d}${on ? ", done" : ""}`}
-              onClick={() => actions.toggleHabitDay(month, by, d)}
-              className={`grid aspect-square min-h-9 place-items-center text-[13px] font-extrabold transition-transform hover:-translate-y-0.5 ${on ? k.habitOn : k.habitOff} ${
-                d === todayNo ? k.habitToday : ""
-              }`}
-            >
-              {d}
-            </button>
-          );
-        })}
+      <div className="flex justify-end gap-2">
+        {title && (
+          <button type="button" className={k.pill} onClick={close}>
+            Cancel
+          </button>
+        )}
+        <button type="button" className={k.pillOn} onClick={save}>
+          Save habit
+        </button>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -686,17 +1063,13 @@ function WinLog({ app, k }: P) {
   const { goal, actions, people } = app;
   const wins = goal.wins;
   return (
-    <section className={`${k.panel} mx-auto flex w-full max-w-[860px] flex-col gap-4`} aria-labelledby={`${k.id}-wins-h`}>
-      <div className="flex items-center gap-3.5">
-        <span className="flex-none">{k.icons.trophy(40)}</span>
-        <div>
-          <h2 id={`${k.id}-wins-h`} className={`m-0 ${k.h1}`}>{w(k).winLog}</h2>
-          <p className={`mt-0.5 mb-0 ${k.muted}`}>
-            {w(k).winLogSub} {wins.length} so far.
-          </p>
-        </div>
-      </div>
-      <AddLine k={k} id={`${k.id}-win`} label="Log a win" placeholder={w(k).winPlaceholder} onAdd={actions.addWin} />
+    // The page's title, "Win log", is on the sky band above, so this card only says how many.
+    <section className={`${k.panel} mx-auto flex w-full max-w-[860px] flex-col gap-4`} aria-label="Your wins">
+      <p className={`m-0 flex items-center gap-2.5 ${k.muted}`}>
+        <span className="flex-none">{k.icons.trophy(24)}</span>
+        {w(k).winLogSub} {wins.length} so far.
+      </p>
+      <WinInput k={k} id={`${k.id}-win`} placeholder={w(k).winPlaceholder} onAdd={actions.addWin} />
       <div className="flex flex-col gap-2.5">
         {wins.map((x) => {
           const who = people[x.by];
@@ -705,10 +1078,8 @@ function WinLog({ app, k }: P) {
             <div key={x.id} className={`flex items-center gap-2.5 p-2.5 sm:gap-3.5 ${auto ? k.rowAuto : k.row}`}>
               <span className={`w-[62px] flex-none py-1 text-center text-[13px] leading-tight ${k.dateTag}`}>{shortDate(x.date)}</span>
               <span className="flex-none">{auto ? k.icons.trophy(20) : k.icons.star(20)}</span>
-              <span className={`min-w-0 flex-1 leading-snug ${k.strong}`}>{x.text}</span>
-              <span className={`${k.av} max-sm:hidden ${x.by === "pa" ? k.avPa : ""}`} title={who.name}>
-                {who.initial}
-              </span>
+              <span className={`min-w-0 flex-1 leading-snug break-words whitespace-pre-line ${k.strong}`}>{x.text}</span>
+              <Face person={who} className={`${k.av} max-sm:hidden ${x.by === "pa" ? k.avPa : ""}`} title={who.name} />
               {!auto && (
                 <button className={`${k.icon} size-9`} onClick={() => actions.removeWin(x.id)} aria-label={`Delete win: ${x.text}`}>
                   {k.icons.close(18)}
@@ -720,6 +1091,57 @@ function WinLog({ app, k }: P) {
         {wins.length === 0 && <p className={`m-0 p-6 text-center ${k.empty}`}>No wins logged yet. Finishing a goal adds one for you.</p>}
       </div>
     </section>
+  );
+}
+
+/** Matches the cap the server puts on a win's text. */
+const WIN_MAX = 300;
+
+/**
+ * Where a win is written: a textarea that grows as you type, so a longer win has room. Enter makes a
+ * new line; the button, or Cmd/Ctrl+Enter, logs it.
+ */
+function WinInput({ k, id, placeholder, onAdd }: { k: Skin; id: string; placeholder: string; onAdd: (text: string) => boolean }) {
+  const [value, setValue] = useState("");
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const submit = () => onAdd(value) && setValue("");
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight leaves out the border, which border-box sizing counts in the height.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  const left = WIN_MAX - value.length;
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">Log a win</label>
+      <textarea
+        ref={ref}
+        id={id}
+        rows={3}
+        maxLength={WIN_MAX}
+        className={`min-h-[104px] resize-none overflow-hidden py-3 leading-normal ${k.textarea}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        placeholder={placeholder}
+        aria-describedby={`${id}-hint`}
+      />
+      <div className="flex items-center justify-between gap-3">
+        <span id={`${id}-hint`} className={`text-[13px] ${k.muted}`}>
+          {left <= 40 ? `${left} characters left` : "Press ⌘ Enter or Ctrl Enter to log it"}
+        </span>
+        <button type="button" className={`${k.btn} flex-none bg-coral text-white`} onClick={submit}>
+          {k.icons.plus(20)} Log win
+        </button>
+      </div>
+    </div>
   );
 }
 

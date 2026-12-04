@@ -1,112 +1,92 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Task, Who } from "@/lib/twodo/data";
 import { monthKey, monthName } from "@/lib/twodo/dates";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { ChevronIcon, StarIcon } from "../icons";
-import { LaterRow, NudgeCard, QuickAdd, Streaks, TaskRow, useNudges, WeekStrip } from "./parts";
+import { ChevronIcon, StarIcon, TargetIcon } from "../icons";
+import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
+import { CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
+import { WhoFilter, type WhoShown } from "../WhoFilter";
 
 /**
- * The "This week" page, a coach for two. Today is split into your list and your partner's, with a
- * progress ring each; goal check-ins sit in a swipeable row; this month's goals and their next steps
- * stay in view; on phones a bar to add a to-do is always at hand.
+ * The "This week" page, a coach for two. The week and the day sit on a band painted for the time
+ * of day (a peach sunrise, a blue afternoon, a starry night), with a progress ring for each of you.
+ * Your lists slide up over it on a cream sheet; this month's goals and "later this week" are soft
+ * tinted tiles beside them; on phones a bar to add a to-do is always at hand.
  */
 export function WeekView({ app }: { app: TwoDo }) {
-  const { sel, dayTasks, backlog, people } = app;
+  const { sel, dayTasks, people } = app;
   const [tab, setTab] = useState<Who>("me");
-  // Both of you: a slipping goal is worth seeing whoever it belongs to.
   const nudges = useNudges(app, "all");
-  const { plain, fromGoals } = splitBacklog(backlog);
   const of = (w: Who) => dayTasks.filter((t) => t.by === w);
+  const sky = useSky();
 
   return (
-    <div className="grid items-start gap-5 pb-24 sm:pb-0 lg:grid-cols-[1.6fr_1fr]">
-      <div className="flex min-w-0 flex-col gap-5">
-        {/* ---- the day ---- */}
-        <section className="card flex flex-col gap-4 p-4 sm:p-6" aria-labelledby="v3-day">
-          <div className="flex items-center justify-between gap-2 text-[15px] font-bold text-muted">
+    <SkyPage
+      sky={sky}
+      sheetClassName="grid items-start gap-6 lg:grid-cols-[1.6fr_1fr]"
+      labelledBy="week-day"
+      band={
+        <div className="relative flex flex-col gap-5">
+          <div className="text-[15px] font-bold text-(--sky-muted)">
             <WeekNav app={app} k={chunkySkin} text={`Week of ${app.weekLabel}`} />
           </div>
-          <WeekStrip app={app} split />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="font-hand text-[22px] leading-none font-bold text-coral">{sel.isToday ? "today" : sel.id < app.today ? "looking back" : "coming up"}</span>
-              <h1 id="v3-day" className="m-0 text-[28px] leading-tight font-bold sm:text-[34px]">
+              <SkyLabel>{sel.isToday ? SKIES[sky].today : sel.id < app.today ? "looking back" : "coming up"}</SkyLabel>
+              <h1 id="week-day" className="m-0 text-[32px] leading-tight font-bold sm:text-[44px]">
                 {sel.long}, {sel.date}
               </h1>
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-4">
               <Ring who="me" label="You" list={of("me")} on={tab === "me"} onClick={() => setTab("me")} />
               <Ring who="pa" label={people.pa.name} list={of("pa")} on={tab === "pa"} onClick={() => setTab("pa")} />
             </div>
           </div>
 
-          {/* One list at a time, switched here; only wide screens have room for both side by side. */}
-          <div className="flex rounded-full border-2 border-ink bg-white p-1 min-[1280px]:hidden" role="tablist" aria-label="Whose list">
-            {(["me", "pa"] as const).map((w) => (
-              <button
-                key={w}
-                role="tab"
-                aria-selected={tab === w}
-                onClick={() => setTab(w)}
-                className="flex-1 rounded-full py-1.5 text-[14px] font-bold aria-selected:bg-ink aria-selected:text-white"
-              >
-                {w === "me" ? "You" : people.pa.name} · {of(w).filter((t) => t.done).length}/{of(w).length}
-              </button>
-            ))}
-          </div>
+          <SkyStrip app={app} />
+        </div>
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex gap-2 min-[1280px]:hidden" role="tablist" aria-label="Whose list">
+          {(["me", "pa"] as const).map((w) => (
+            <button
+              key={w}
+              role="tab"
+              aria-selected={tab === w}
+              onClick={() => setTab(w)}
+              className="rounded-full border-2 border-line bg-white px-4 py-1.5 text-[14px] font-bold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-white"
+            >
+              {w === "me" ? "You" : people.pa.name} · {of(w).filter((t) => t.done).length}/{of(w).length}
+            </button>
+          ))}
+        </div>
 
-          <div className="grid gap-4 min-[1280px]:grid-cols-2">
-            {(["me", "pa"] as const).map((w) => (
-              <PersonList key={w} app={app} who={w} list={of(w)} hidden={tab !== w} />
-            ))}
-          </div>
+        <div className="grid gap-4 min-[1280px]:grid-cols-2">
+          {(["me", "pa"] as const).map((w) => (
+            <PersonList key={w} app={app} who={w} list={of(w)} hidden={tab !== w} />
+          ))}
+        </div>
 
-          <div className="max-sm:hidden">
-            <QuickAdd key={sel.id} app={app} day={sel.id} placeholder={`Add a to-do for ${sel.long}`} />
-          </div>
-        </section>
+        <div className="max-sm:hidden">
+          <QuickAdd key={sel.id} app={app} day={sel.id} placeholder={`Add a to-do for ${sel.long}`} />
+        </div>
 
-        {/* ---- goal check-ins ---- */}
-        {app.isThisWeek && nudges.length > 0 && (
-          <section aria-labelledby="v3-check" className="flex flex-col gap-2.5">
-            <div className="flex items-baseline justify-between px-1">
-              <h2 id="v3-check" className="m-0 text-[22px] font-bold">Goal check-ins</h2>
-              <span className="font-hand text-[20px] font-bold text-coral">{nudges.length} to look at</span>
-            </div>
-            <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0">
-              {nudges.map((n) => (
-                <div key={n.key} className="w-[82%] flex-none snap-start sm:w-auto">
-                  <NudgeCard app={app} n={n} />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {app.isThisWeek && nudges.length > 0 && <CheckIns app={app} nudges={nudges} />}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-5">
-        <MonthGoals app={app} />
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="relative">
+          <TileIcon className="bg-sun"><TargetIcon size={18} /></TileIcon>
+          <MonthGoals app={app} />
+        </div>
 
-        <section className="card flex flex-col gap-3 p-4 sm:p-6" aria-labelledby="v3-later">
-          <div className="flex items-baseline justify-between">
-            <h2 id="v3-later" className="m-0 text-[22px] font-bold">Later this week</h2>
-            <span className="rounded-full border-2 border-ink px-2.5 py-px text-[13px] font-extrabold">{backlog.length}</span>
-          </div>
-          <QuickAdd app={app} day={null} placeholder="Add for sometime this week" />
-          {plain.map((t) => (
-            <LaterRow key={t.id} app={app} t={t} />
-          ))}
-          {fromGoals.length > 0 && <span className="mt-1 font-hand text-[21px] leading-none font-bold text-coral">from your goals</span>}
-          {fromGoals.map((t) => (
-            <LaterRow key={t.id} app={app} t={t} />
-          ))}
-          {backlog.length === 0 && <p className="m-0 text-center text-[15px] font-bold text-muted">Everything’s on a day. Nice.</p>}
-        </section>
+        <LaterThisWeek app={app} />
 
         <div className="hidden lg:block">
           <Streaks app={app} />
@@ -117,26 +97,110 @@ export function WeekView({ app }: { app: TwoDo }) {
       <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-[#FBFAF6]/95 px-3 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
         <QuickAdd key={`bar-${sel.id}`} app={app} day={sel.id} placeholder={`Add for ${sel.isToday ? "today" : sel.long}`} />
       </div>
+    </SkyPage>
+  );
+}
+
+/**
+ * To-dos for sometime this week, not on a day yet. Chips under the title narrow it to yours or your
+ * partner's, each with how many there are; the field adds one, and goal steps come last.
+ */
+function LaterThisWeek({ app }: { app: TwoDo }) {
+  const { backlog, people } = app;
+  const [show, setShow] = useState<WhoShown>("all");
+  const count = (f: WhoShown) => (f === "all" ? backlog.length : backlog.filter((t) => t.by === f).length);
+  const shown = show === "all" ? backlog : backlog.filter((t) => t.by === show);
+  const { plain, fromGoals } = splitBacklog(shown);
+  // Only worth filtering once both of you can have things here.
+  const filters = app.s.holders >= 2 || count("pa") > 0;
+
+  return (
+    <section className="relative flex flex-col gap-3 rounded-[24px] bg-mint-soft p-5 pt-6" aria-labelledby="week-later">
+      <TileIcon className="bg-mint"><StarIcon size={18} /></TileIcon>
+      <div className="flex items-baseline justify-between">
+        <h2 id="week-later" className="m-0 text-[22px] font-bold">Later this week</h2>
+        {!filters && <span className="rounded-full bg-white px-2.5 py-px text-[13px] font-extrabold">{backlog.length}</span>}
+      </div>
+      {filters && (
+        <WhoFilter value={show} onChange={setShow} counts={{ all: count("all"), me: count("me"), pa: count("pa") }} partner={people.pa.name} label="Show to-dos for" />
+      )}
+      <QuickAdd app={app} day={null} placeholder="Add for sometime this week" />
+      {plain.map((t) => (
+        <LaterRow key={t.id} app={app} t={t} />
+      ))}
+      {fromGoals.length > 0 && <span className="mt-1 font-hand text-[21px] leading-none font-bold text-coral">from your goals</span>}
+      {fromGoals.map((t) => (
+        <LaterRow key={t.id} app={app} t={t} />
+      ))}
+      {shown.length === 0 && (
+        <p className="m-0 text-center text-[15px] font-bold text-[#085041]">
+          {backlog.length === 0 ? "Everything’s on a day. Nice." : show === "me" ? "Nothing of yours waiting. Nice." : `Nothing of ${people.pa.name}’s waiting.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A small round badge that sits on a tile's top edge. */
+function TileIcon({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className={`absolute -top-3.5 left-5 z-10 grid size-8 place-items-center rounded-full border-2 border-ink ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+/** The week on the sky band: quiet numbers, today in sun, the chosen day lifted out in cream. */
+function SkyStrip({ app }: { app: TwoDo }) {
+  return (
+    <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+      {app.days.map((d) => {
+        const mine = app.s.tasks.filter((t) => t.day === d.id);
+        const by = (w: Who) => mine.filter((t) => t.by === w);
+        return (
+          <button
+            key={d.id}
+            type="button"
+            aria-pressed={d.on}
+            aria-label={`${d.long} ${d.date}: ${d.done} of ${d.count} done`}
+            onClick={() => app.patch({ selDay: d.id })}
+            className={`flex flex-col items-center gap-1 rounded-[16px] py-2 transition-colors ${
+              d.on ? "bg-[#FBFAF6] text-ink" : d.isToday ? "bg-sun text-ink" : "text-(--sky-muted) hover:bg-(--sky-hover)"
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase opacity-80">{d.letter}</span>
+            <span className="text-[19px] leading-none font-bold">{Number(d.id.slice(8))}</span>
+            <span className="flex gap-0.5">
+              {(["me", "pa"] as const).map((w) => {
+                const list = by(w);
+                const all = list.length > 0 && list.every((t) => t.done);
+                const tone = d.on || d.isToday ? "border-ink" : "border-(--sky-muted)";
+                return <span key={w} className={`size-2 rounded-full border-[1.5px] ${tone} ${all ? (w === "me" ? "bg-sun" : "bg-pink") : list.length ? "bg-white" : "opacity-30"}`} />;
+              })}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-/** A small progress ring for one person's day. */
+/** One person's progress for the day, drawn for the sky band. */
 function Ring({ who, label, list, on, onClick }: { who: Who; label: string; list: Task[]; on: boolean; onClick: () => void }) {
   const done = list.filter((t) => t.done).length;
   const pct = list.length ? done / list.length : 0;
-  const r = 20;
+  const r = 21;
   const c = 2 * Math.PI * r;
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className="flex items-center gap-2 rounded-full pr-2 text-left min-[1280px]:pointer-events-none">
-      <span className="relative grid size-12 place-items-center">
-        <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden="true">
-          <circle cx="24" cy="24" r={r} fill="#fff" stroke="var(--color-ink)" strokeWidth="2.5" />
-          <circle cx="24" cy="24" r={r} fill="none" stroke={who === "me" ? "var(--color-sun)" : "var(--color-pink)"} strokeWidth="6" strokeDasharray={`${pct * c} ${c}`} strokeLinecap="round" className="transition-[stroke-dasharray] duration-500" />
+    <button type="button" onClick={onClick} aria-pressed={on} className="flex items-center gap-2 rounded-full text-left min-[1280px]:pointer-events-none">
+      <span className="relative grid size-[52px] place-items-center">
+        <svg viewBox="0 0 52 52" className="absolute inset-0 -rotate-90" aria-hidden="true">
+          <circle cx="26" cy="26" r={r} fill="none" stroke="var(--sky-track)" strokeWidth="6" />
+          <circle cx="26" cy="26" r={r} fill="none" stroke={who === "me" ? "var(--sky-me)" : "var(--sky-pa)"} strokeWidth="6" strokeDasharray={`${pct * c} ${c}`} strokeLinecap="round" className="transition-[stroke-dasharray] duration-500" />
         </svg>
         <span className="relative text-[13px] font-extrabold">{done}/{list.length}</span>
       </span>
-      <span className="text-[14px] leading-tight font-bold">{label}</span>
+      <span className={`text-[14px] leading-tight font-bold ${on ? "text-(--sky-fg)" : "text-(--sky-muted)"}`}>{label}</span>
     </button>
   );
 }
@@ -153,7 +217,7 @@ function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Ta
         </div>
       )}
       {list.map((t) => (
-        <TaskRow key={t.id} app={app} t={t} narrow />
+        <TaskRow key={t.id} app={app} t={t} />
       ))}
       {list.length === 0 && (
         <p className="m-0 rounded-[16px] border-[2.5px] border-dashed border-ink px-4 py-4 text-center text-[15px] font-bold">
@@ -169,10 +233,10 @@ function MonthGoals({ app }: { app: TwoDo }) {
   const month = monthKey(app.today);
   const goals = app.goal.goalsFor(month);
   return (
-    <section className="card flex flex-col gap-3 p-4 sm:p-6" aria-labelledby="v3-goals">
+    <section className="flex flex-col gap-3 rounded-[24px] bg-butter p-5 pt-6" aria-labelledby="week-goals">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 id="v3-goals" className="m-0 text-[22px] font-bold">{monthName(month)}’s goals</h2>
-        <button type="button" onClick={() => app.actions.openMonth(month)} className="flex items-center text-[14px] font-bold text-coral hover:underline">
+        <h2 id="week-goals" className="m-0 text-[22px] font-bold">{monthName(month)}’s goals</h2>
+        <button type="button" onClick={() => app.actions.openMonth(month)} className="flex flex-none items-center text-[14px] font-bold whitespace-nowrap text-coral hover:underline">
           Open planner <ChevronIcon size={16} />
         </button>
       </div>

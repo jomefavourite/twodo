@@ -287,7 +287,7 @@ const RUNGS = [
   {
     n: "02",
     when: "Monthly",
-    title: "Set up to four goals, in order",
+    title: "Set up to eight goals, in order",
     body: "Give each goal an owner, start and end dates, and a reward for finishing. Break it into action steps, and pick one habit to track every day.",
     tint: "bg-pink",
   },
@@ -352,7 +352,7 @@ const FEATURES: Feature[] = [
   {
     icon: <TargetIcon size={26} />,
     title: "Monthly goal planner",
-    body: "Up to four goals a month, in priority order, each with an owner (you, your partner or both), dates, action steps and a reward.",
+    body: "Up to eight goals a month, in priority order, each with an owner (you, your partner or both), dates, action steps and a reward.",
     helps: "A short list of focused goals beats a long list you never start.",
     tint: "bg-pink",
     wide: true,

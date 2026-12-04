@@ -283,39 +283,31 @@
     .toast { bottom: 92px; font-size: 16px; width: max-content; max-width: calc(100vw - 32px); white-space: normal; border-radius: 26px; }
   }
 
-  /* Confetti burst */
-  .confetti {
-    position: fixed;
-    inset: 0;
+  /* The "DONE!" rubber stamp that lands on a ticked row (see Stamp.tsx). */
+  .stamp {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
     pointer-events: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 50;
+    padding: 0 10px;
+    border: 3px solid var(--color-coral);
+    border-radius: 10px;
+    color: var(--color-coral);
+    font-family: var(--font-fredoka), system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 20px;
+    line-height: 1.35;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    mix-blend-mode: multiply;
+    /* Its resting place, so it still shows (without moving) when motion is reduced. */
+    transform: translate(-50%, -50%) rotate(-10deg);
+    animation: stamp 1.3s cubic-bezier(0.5, 0, 0.4, 1.4) forwards;
   }
-  .burst-ring {
-    position: absolute;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    border: 5px solid var(--color-sun);
-    animation: ring 0.7s ease-out forwards;
-  }
-  .piece {
-    position: absolute;
-    width: 13px;
-    height: 13px;
-    border: 2px solid var(--color-ink);
-    opacity: 0;
-    animation: 1.15s cubic-bezier(0.12, 0.8, 0.3, 1) forwards;
-  }
-  .piece.s1 {
-    border-radius: 50%;
-  }
-  .piece.s2 {
-    width: 8px;
-    height: 20px;
-    border-radius: 3px;
+  .stamp-thud {
+    animation: thud 0.3s 0.28s;
   }
 
 }
@@ -352,19 +344,20 @@
   60% { transform: translateX(-6px); }
   80% { transform: translateX(4px); }
 }
-@keyframes ring {
-  0% { transform: scale(0.4); opacity: 1; }
-  100% { transform: scale(7); opacity: 0; }
+@keyframes stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-10deg) scale(2.4); }
+  25% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(0.92); }
+  32% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); }
+  78% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-10deg) scale(1.04); }
+}
+@keyframes thud {
+  30% { transform: translateY(2px); }
+  60% { transform: translateY(-1px); }
 }
 @keyframes toastIn {
   0% { transform: translate(-50%, 40px) scale(0.8); opacity: 0; }
   100% { transform: translate(-50%, 0); opacity: 1; }
-}
-/* Each confetti piece flies out along its own angle (set via --dx/--dy), then drops. */
-@keyframes confetti {
-  0% { transform: translate(0, 0) scale(0.3); opacity: 1; }
-  55% { transform: translate(var(--dx), var(--dy)) rotate(var(--r1)); opacity: 1; }
-  100% { transform: translate(var(--dx), calc(var(--dy) + 90px)) rotate(var(--r2)); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -373,10 +366,6 @@
   *::after {
     animation: none !important;
     transition: none !important;
-  }
-  .piece,
-  .burst-ring {
-    display: none;
   }
   .toast {
     transform: translateX(-50%);

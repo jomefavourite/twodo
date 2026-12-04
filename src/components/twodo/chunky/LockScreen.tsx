@@ -75,9 +75,9 @@ export function LockScreen({ app }: { app: TwoDo }) {
         )}
       </div>
 
-      <div className="rounded-[18px] border-[2.5px] border-dashed border-ink bg-white/90 px-[18px] py-3.5 text-sm leading-normal">
-        <strong>How it works:</strong> you both sign in with Google. One of you creates the board and shares its key; the
-        other types it here. A board holds two people, so nobody else can get in.
+      <div className="rounded-[18px] bg-butter px-[18px] py-3.5 text-sm leading-normal">
+        <strong>How it works:</strong> one of you makes a board and shares its key; the other types it in here. A board
+        holds just the two of you, so nobody else can get in.
       </div>
     </main>
   );

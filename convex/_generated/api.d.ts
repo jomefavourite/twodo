@@ -13,6 +13,8 @@ import type * as boards from "../boards.js";
 import type * as goals from "../goals.js";
 import type * as lib from "../lib.js";
 import type * as plans from "../plans.js";
+import type * as profile from "../profile.js";
+import type * as routines from "../routines.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
 
@@ -28,6 +30,8 @@ declare const fullApi: ApiFromModules<{
   goals: typeof goals;
   lib: typeof lib;
   plans: typeof plans;
+  profile: typeof profile;
+  routines: typeof routines;
   tasks: typeof tasks;
   users: typeof users;
 }>;

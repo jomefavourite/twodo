@@ -20,7 +20,12 @@ export type Task = {
   notes?: Note[];
   /** Set when this to-do is an action step of a goal. */
   goalId?: string;
+  /** Set when this to-do is one day's copy of a repeating to-do. */
+  routineId?: string;
 };
+
+/** A to-do that comes back on set days of the week; `days` runs 0 (Monday) to 6 (Sunday). */
+export type Routine = { id: string; title: string; by: Who; days: number[]; start: string };
 
 export type Goal = {
   id: string;
@@ -46,8 +51,8 @@ export type Reflection = { lessons: string; grateful: string[]; grown: string[];
 
 export const emptyReflection = (): Reflection => ({ lessons: "", grateful: ["", "", "", "", ""], grown: ["", "", "", "", ""], carry: "" });
 
-/** The most goals a month can hold, like the four boxes of the paper planner. */
-export const GOALS_PER_MONTH = 4;
+/** The most goals a month can hold. The server keeps the same limit (convex/goals.ts). */
+export const GOALS_PER_MONTH = 8;
 
 export const ACCENT = "#FF6A3D";
 
@@ -59,4 +64,5 @@ export type Board = {
   habits: Habit[];
   wins: Win[];
   reflections: Record<string, Reflection>;
+  routines: Routine[];
 };

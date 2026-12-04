@@ -1,6 +1,7 @@
 import type { Task } from "@/lib/twodo/data";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { NoteIcon } from "../icons";
+import { Face } from "../Face";
 
 /** The speech-bubble button that opens a task's notes. */
 export function NoteButton({ app, task, size = 44 }: { app: TwoDo; task: Task; size?: number }) {
@@ -50,7 +51,7 @@ export function NotesPanel({
         const who = people[n.by];
         return (
           <div key={i} className="flex items-start gap-2.5">
-            <span className={`av ${n.by === "pa" ? "pa" : ""}`} title={who.name}>{who.initial}</span>
+            <Face person={who} className={`av ${n.by === "pa" ? "pa" : ""}`} title={who.name} />
             <p className="bubble">
               <strong>{who.name}:</strong> {n.text}
             </p>

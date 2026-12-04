@@ -5,10 +5,15 @@ import type { Task, Who } from "@/lib/twodo/data";
 import { monthKey } from "@/lib/twodo/dates";
 import { goalNudges, type Nudge, type NudgeAction } from "@/lib/twodo/nudges";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, CloseIcon, FlameIcon, PlusIcon, TargetIcon, UndoIcon } from "../icons";
+import { CheckIcon, FlameIcon, NoteIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
 import { GoalChip } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { NoteButton, NotesPanel } from "../chunky/TaskNotes";
+import { NotesPanel } from "../chunky/TaskNotes";
+import { DAY_NAMES, parseRepeat, weekdayIndex } from "@/lib/twodo/repeat";
+import { RepeatButton, RepeatChip, RepeatOptions } from "./Repeat";
+import { MoreMenu } from "../MoreMenu";
+import { Stamp } from "../Stamp";
+import { Face } from "../Face";
 
 /** This month's goals as nudges. `who` keeps the ones that are yours (or shared), or your partner's. */
 export function useNudges(app: TwoDo, who: Who | "all" = "me") {
@@ -22,47 +27,86 @@ export function runNudge(app: TwoDo, a: NudgeAction) {
   else app.actions.openMonth(a.month);
 }
 
-const TONE: Record<Nudge["kind"], { bg: string; tag: string }> = {
-  missed: { bg: "bg-blush", tag: "Missed" },
-  deadline: { bg: "bg-butter", tag: "Ending soon" },
-  unplanned: { bg: "bg-mint-soft", tag: "Not this week" },
-  unscheduled: { bg: "bg-mint-soft", tag: "No day yet" },
-  empty: { bg: "bg-white", tag: "No steps" },
+/** Each kind of check-in's tint, and the word on its tag. */
+const TONE: Record<Nudge["kind"], { bg: string; tag: string; tagText: string }> = {
+  missed: { bg: "bg-blush", tag: "Missed", tagText: "text-[#c2410c]" },
+  deadline: { bg: "bg-butter", tag: "Ending soon", tagText: "text-[#8a5a00]" },
+  unplanned: { bg: "bg-mint-soft", tag: "Not this week", tagText: "text-[#0b6b58]" },
+  unscheduled: { bg: "bg-mint-soft", tag: "No day yet", tagText: "text-[#0b6b58]" },
+  empty: { bg: "bg-[#eef0ff]", tag: "No steps", tagText: "text-[#2f45c9]" },
 };
 
-/** One reminder about a goal, with its one-tap actions. */
-export function NudgeCard({ app, n, compact }: { app: TwoDo; n: Nudge; compact?: boolean }) {
-  const tone = TONE[n.kind];
+/** How many check-ins a phone shows before "Show more", so the week's lists aren't pushed far down. */
+const PHONE_SHOWN = 2;
+
+/**
+ * The "Goal check-ins" on This week: a stack on phones (the first two, then "Show more") and two
+ * columns on wider screens.
+ */
+export function CheckIns({ app, nudges }: { app: TwoDo; nudges: Nudge[] }) {
+  const [all, setAll] = useState(false);
+  const hidden = nudges.length - PHONE_SHOWN;
   return (
-    <div className={`flex flex-col gap-2.5 rounded-[18px] border-[2.5px] border-ink p-3.5 ${tone.bg}`}>
-      <div className="flex items-center gap-2">
-        <TargetIcon size={16} className="flex-none text-coral" />
-        <button type="button" onClick={() => app.actions.openMonth(monthKey(app.today))} className="min-w-0 truncate text-left text-[13px] font-bold hover:underline">
-          {n.goalTitle}
-          {n.by !== "both" && n.by !== "me" && <span className="font-normal text-muted"> · {app.people[n.by].name}’s</span>}
+    <section aria-labelledby="week-check" className="flex flex-col gap-3 pt-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="week-check" className="m-0 text-[22px] font-bold">Goal check-ins</h2>
+        <span className="font-hand text-[20px] font-bold text-coral">{nudges.length} to look at</span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {nudges.map((n, i) => (
+          <div key={n.key} className={`min-w-0 ${!all && i >= PHONE_SHOWN ? "max-sm:hidden" : ""}`}>
+            <NudgeCard app={app} n={n} />
+          </div>
+        ))}
+      </div>
+      {hidden > 0 && (
+        <button type="button" onClick={() => setAll((a) => !a)} aria-expanded={all} className="self-center rounded-full border-2 border-line bg-white px-4 py-1.5 text-[14px] font-bold hover:border-ink sm:hidden">
+          {all ? "Show fewer" : `Show ${hidden} more`}
         </button>
-        <span className="ml-auto flex-none rounded-full border-2 border-ink bg-white px-2 py-px text-[11px] font-extrabold">{tone.tag}</span>
+      )}
+    </section>
+  );
+}
+
+/**
+ * One reminder about a goal, with its one-tap actions. The message already names the goal, so the
+ * card leads with what kind of check-in it is and how far along the goal is.
+ */
+export function NudgeCard({ app, n }: { app: TwoDo; n: Nudge }) {
+  const tone = TONE[n.kind];
+  const partners = n.by === "pa";
+  return (
+    <article className={`flex h-full flex-col gap-3 rounded-[22px] p-4 ${tone.bg}`}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <span className={`flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-extrabold ${tone.tagText}`}>
+          <TargetIcon size={14} className="flex-none" />
+          {tone.tag}
+        </span>
+        {partners && <span className="text-[13px] font-bold text-muted">{app.people.pa.name}’s goal</span>}
+        <span className="ml-auto flex items-center gap-2 text-[12px] font-extrabold text-muted">
+          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white">
+            <span className="block h-full rounded-full bg-mint" style={{ width: `${n.pct}%` }} />
+          </span>
+          {n.pct}%
+        </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full border-2 border-ink bg-white">
-        <div className="h-full bg-mint" style={{ width: `${n.pct}%` }} />
-      </div>
-      <p className="m-0 text-[16px] leading-snug font-bold">{n.text}</p>
-      {!compact && <p className="m-0 text-[14px] leading-snug text-muted">{n.detail}</p>}
+      <p className="m-0 text-[16px] leading-snug font-bold [overflow-wrap:anywhere]">{n.text}</p>
+      <p className="m-0 text-[14px] leading-snug text-muted [overflow-wrap:anywhere]">{n.detail}</p>
       {n.actions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="mt-auto flex flex-wrap gap-2 pt-1">
           {n.actions.map((a, i) => (
             <button
               key={a.label}
               type="button"
               onClick={() => runNudge(app, a)}
-              className={`rounded-full border-2 border-ink px-3.5 py-1.5 text-[14px] font-bold ${i === 0 ? "bg-ink text-white hover:bg-coral" : "bg-white hover:bg-butter"}`}
+              className={`rounded-full px-4 py-2 text-[14px] font-bold ${i === 0 ? "bg-ink text-white hover:bg-coral" : "border-2 border-ink/15 bg-white hover:border-ink"}`}
             >
               {a.label}
             </button>
           ))}
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -121,16 +165,18 @@ export function Streaks({ app }: { app: TwoDo }) {
   );
 }
 
-/** A to-do on a day: tick, title, goal and owner, with its actions behind "⋯" on phones (always, when `narrow`). */
-export function TaskRow({ app, t, narrow }: { app: TwoDo; t: Task; narrow?: boolean }) {
-  const [more, setMore] = useState(false);
+/** A to-do on a day: tick, title, goal and owner, with its actions in a "⋯" menu. */
+export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
   const { actions, people, s } = app;
   const who = people[t.by];
   const notes = t.notes ?? [];
   const open = s.openNote === t.id;
+  const routine = app.routineOf(t);
+  const [editRepeat, setEditRepeat] = useState(false);
   return (
     <div className="flex flex-col gap-2">
-      <div className={`flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : "bg-white"} ${s.justDone === t.id ? "pop" : ""}`}>
+      <div className={`relative flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
+        <Stamp key={s.burst} on={s.justDone === t.id} />
         <button
           className="check size-9 flex-none"
           aria-pressed={t.done}
@@ -140,32 +186,35 @@ export function TaskRow({ app, t, narrow }: { app: TwoDo; t: Task; narrow?: bool
           <CheckIcon size={18} className="text-ink" />
         </button>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={`text-[16px] leading-snug font-bold ${t.done ? "text-muted line-through decoration-coral decoration-2" : ""}`}>{t.title}</span>
+          <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : ""}`}>{t.title}</span>
           <span className="flex flex-wrap items-center gap-1.5">
+            {routine && <RepeatChip days={routine.days} />}
             <GoalChip app={app} k={chunkySkin} task={t} />
             {notes.length > 0 && !open && <span className="truncate text-[13px] text-muted">“{notes[notes.length - 1].text}”</span>}
           </span>
         </span>
-        <span className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} title={`Added by ${who.name}`}>{who.initial}</span>
-        <div className={`${more ? "flex" : "hidden"} items-center gap-1 ${narrow ? "" : "sm:flex"}`}>
-          <NoteButton app={app} task={t} size={36} />
-          <button className="icon-btn size-9" onClick={() => actions.setDay(t.id, null)} aria-label={`Move ${t.title} back to this week's list`} title="Back to the week's list">
-            <UndoIcon size={18} />
-          </button>
-          <button className="icon-btn size-9" onClick={() => actions.remove(t.id)} aria-label={`Delete ${t.title}`}>
-            <CloseIcon size={18} />
+        <Face person={who} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} title={`Added by ${who.name}`} />
+        <TaskMenu app={app} t={t} onEditRepeat={() => setEditRepeat(true)} />
+      </div>
+      {routine && editRepeat && (
+        <div className="flex flex-col gap-2 rounded-[16px] border-2 border-ink bg-white p-2" role="menu" aria-label={`How ${t.title} repeats`}>
+          <span className="px-2 pt-1 text-[14px] font-bold text-muted">
+            Repeat “{routine.title}” on
+          </span>
+          <RepeatOptions
+            day={t.day ?? app.today}
+            value={routine.days}
+            allowNone={false}
+            onChange={(days, preset) => {
+              if (days) actions.setRoutineDays(routine.id, days);
+              if (preset) setEditRepeat(false);
+            }}
+          />
+          <button type="button" onClick={() => setEditRepeat(false)} className="self-end rounded-full border-2 border-ink bg-white px-4 py-1.5 text-[14px] font-bold hover:bg-butter">
+            Done
           </button>
         </div>
-        <button
-          type="button"
-          className={`icon-btn size-9 flex-none text-[18px] font-bold ${narrow ? "" : "sm:hidden"}`}
-          aria-expanded={more}
-          aria-label={`More for ${t.title}`}
-          onClick={() => setMore((m) => !m)}
-        >
-          {more ? <CloseIcon size={16} /> : "⋯"}
-        </button>
-      </div>
+      )}
       {open && (
         <NotesPanel app={app} task={t} emptyText="No notes yet." placeholder="Add a note for you both" addLabel="Add note" />
       )}
@@ -173,32 +222,82 @@ export function TaskRow({ app, t, narrow }: { app: TwoDo; t: Task; narrow?: bool
   );
 }
 
-/** An unplanned to-do: one tap for today, or open a day picker. */
+/**
+ * The "⋯" menu on a to-do: notes, back to later, delete. A repeating to-do's copy instead offers to
+ * change how it repeats, skip just this day, or stop repeating (ticked days stay in the archive).
+ */
+function TaskMenu({ app, t, onEditRepeat }: { app: TwoDo; t: Task; onEditRepeat: () => void }) {
+  const { actions } = app;
+  const count = t.notes?.length ?? 0;
+  const notesOpen = app.s.openNote === t.id;
+  const routine = app.routineOf(t);
+  const notesItem = { label: notesOpen ? "Hide notes" : count ? `Notes (${count})` : "Add a note", icon: <NoteIcon size={18} />, run: () => actions.toggleNote(t.id) };
+  const skipLabel = t.day === app.today ? "Skip today" : t.day ? `Skip ${DAY_NAMES[weekdayIndex(t.day)]}` : "Skip this one";
+  return (
+    <MoreMenu
+      label={`More for ${t.title}`}
+      menuLabel={`Actions for ${t.title}`}
+      badge={count}
+      items={
+        routine
+          ? [
+              notesItem,
+              { label: "Change repeat", icon: <RepeatIcon size={18} />, run: onEditRepeat },
+              { label: skipLabel, icon: <UndoIcon size={18} />, run: () => actions.remove(t.id) },
+              { label: "Stop repeating", icon: <TrashIcon size={18} />, run: () => actions.stopRoutine(routine.id), danger: true },
+            ]
+          : [
+              notesItem,
+              { label: "Move to later this week", icon: <UndoIcon size={18} />, run: () => actions.setDay(t.id, null) },
+              { label: "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
+            ]
+      }
+    />
+  );
+}
+
+/** An unplanned to-do: one tap for today, a day picker, and a "⋯" menu to delete it. */
 export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
   const [pick, setPick] = useState(false);
   const { actions, people } = app;
   const todayInWeek = app.days.some((d) => d.isToday);
   return (
-    <div className="flex flex-col gap-2 rounded-[16px] border-[2.5px] border-ink bg-white px-3 py-2.5">
+    // A container, so the row lays itself out by its own width: title and buttons on one line when
+    // there's room, buttons under the title when it's narrow. Either way the row is centered top to bottom.
+    <div className="@container flex flex-col gap-2 rounded-[16px] border-[2.5px] border-ink bg-white px-3 py-2.5">
       <div className="flex items-center gap-2.5">
-        <span className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`}>{people[t.by].initial}</span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] leading-snug font-bold">{t.title}</span>
-          <GoalChip app={app} k={chunkySkin} task={t} />
-        </span>
-        {todayInWeek && !pick && (
-          <button type="button" onClick={() => actions.assign(t.id, app.today)} className="flex-none rounded-full border-2 border-ink bg-sun px-3 py-1 text-[13px] font-bold hover:bg-coral hover:text-white">
-            Today
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setPick((p) => !p)}
-          aria-expanded={pick}
-          className="flex-none rounded-full border-2 border-ink bg-white px-3 py-1 text-[13px] font-bold hover:bg-butter"
-        >
-          {pick ? "Cancel" : "Pick day"}
-        </button>
+        <Face person={people[t.by]} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 @xs:flex-row @xs:items-center @xs:gap-3">
+          <span className="flex min-w-0 flex-col gap-0.5 @xs:flex-1">
+            <span className="text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{t.title}</span>
+            <GoalChip app={app} k={chunkySkin} task={t} />
+          </span>
+          <span className="flex flex-none flex-wrap items-center gap-1.5">
+            {todayInWeek && !pick && (
+              <button type="button" onClick={() => actions.assign(t.id, app.today)} className="rounded-full border-2 border-ink bg-sun px-3 py-1 text-[13px] font-bold hover:bg-coral hover:text-white">
+                Today
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPick((p) => !p)}
+              aria-expanded={pick}
+              className="rounded-full border-2 border-ink bg-white px-3 py-1 text-[13px] font-bold hover:bg-butter"
+            >
+              {pick ? "Cancel" : "Pick day"}
+            </button>
+          </span>
+        </div>
+        <MoreMenu
+          label={`More for ${t.title}`}
+          menuLabel={`Actions for ${t.title}`}
+          triggerClassName="icon-btn -mr-1 size-8 text-[18px] font-bold"
+          items={[
+            // A goal step can go back to its goal, off the week, without being deleted.
+            ...(t.goalId ? [{ label: "Back to the goal", icon: <UndoIcon size={18} />, run: () => actions.sendStep(t.id, null) }] : []),
+            { label: t.goalId ? "Delete step" : "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
+          ]}
+        />
       </div>
       {pick && (
         <div className="grid grid-cols-7 gap-1">
@@ -223,22 +322,41 @@ export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
   );
 }
 
-/** A field that adds a to-do, with its own draft text. */
+/**
+ * A field that adds a to-do, with its own draft text. For a day's list it also has a repeat button,
+ * and it notices a repeat in what's typed ("Read every day"): the button lights up with it, and the
+ * to-do is saved as "Read", repeating every day. Picking a repeat by hand overrides what was spotted.
+ */
 export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | null; placeholder: string }) {
   const [v, setV] = useState("");
-  const add = () => app.actions.addTask(v, day) && setV("");
+  // A repeat picked by hand; `undefined` means none picked, so one spotted in the text applies.
+  const [picked, setPicked] = useState<number[] | null | undefined>(undefined);
+  const spotted = day && picked === undefined ? parseRepeat(v) : null;
+  const repeat = picked === undefined ? (spotted?.days ?? null) : picked;
+
+  const reset = () => {
+    setV("");
+    setPicked(undefined);
+  };
+  const add = () => {
+    if (day && repeat) {
+      if (app.actions.addRoutine(spotted ? spotted.title : v, repeat, day)) reset();
+    } else if (app.actions.addTask(v, day)) reset();
+  };
+
   return (
     <div className="flex gap-2">
       <label className="sr-only" htmlFor={`qa-${day ?? "week"}`}>{placeholder}</label>
       <input
         id={`qa-${day ?? "week"}`}
-        className="field min-h-12 flex-1"
+        className="field min-h-12 min-w-0 flex-1"
         value={v}
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && add()}
         placeholder={placeholder}
       />
-      <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={placeholder}>
+      {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={!!spotted} />}
+      <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={repeat ? `${placeholder}, repeating` : placeholder}>
         <PlusIcon size={22} />
       </button>
     </div>
