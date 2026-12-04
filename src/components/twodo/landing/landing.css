@@ -1,0 +1,203 @@
+/*
+ * Landing page motion. Rotations on the cards come from Tailwind's `rotate` property, so the
+ * entrance animates `transform` and the idle bob animates `translate`: the three never fight.
+ * Everything here only runs when the visitor allows motion; otherwise the page is simply still.
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---- hero headline ---- */
+  .ld-rise {
+    animation: ld-rise 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) var(--d, 0s) both;
+  }
+  .ld-swipe {
+    transform-origin: left center;
+    animation: ld-swipe 0.55s cubic-bezier(0.6, 0, 0.3, 1) var(--d, 0.75s) both;
+  }
+
+  /* ---- hero cards: drop in one after another, then float gently ---- */
+  .ld-drop {
+    animation:
+      ld-drop 0.75s cubic-bezier(0.25, 1.45, 0.45, 1) var(--d, 0s) both,
+      ld-bob 6s ease-in-out calc(var(--d, 0s) + 0.9s) infinite;
+  }
+  .ld-fill {
+    transform-origin: left center;
+    animation: ld-fill 1.1s cubic-bezier(0.5, 0, 0.2, 1) 1.1s both;
+  }
+  .ld-tick {
+    animation: ld-tick 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) var(--d, 1.9s) both;
+  }
+  .ld-strike {
+    background: linear-gradient(currentColor, currentColor) left 55% / 0 2px no-repeat;
+    text-decoration: none;
+    animation: ld-strike 0.4s ease-out var(--d, 2.1s) forwards;
+  }
+  .ld-today {
+    animation: ld-pulse 2.2s ease-in-out 1.6s infinite;
+  }
+  .ld-sticker {
+    animation:
+      ld-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) 2.3s both,
+      ld-wiggle 4s ease-in-out 3.2s infinite;
+  }
+  .ld-spark {
+    animation: ld-spark 0.8s ease-out var(--d, 2.2s) both;
+  }
+
+  /* ---- buttons ---- */
+  .ld-cta {
+    position: relative;
+    overflow: hidden;
+    animation: ld-nudge 0.6s ease-in-out 2.6s; /* no fill, so the hover lift still works afterwards */
+  }
+  .ld-cta::after {
+    content: "";
+    position: absolute;
+    inset: -2px auto -2px -40%;
+    width: 30%;
+    transform: skewX(-20deg);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+    animation: ld-shine 4.5s ease-in-out 3s infinite;
+    pointer-events: none;
+  }
+
+  /* ---- scroll reveals: hidden only until JavaScript says they're in view ---- */
+  .ld-reveal {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+    transition:
+      opacity 0.6s ease var(--d, 0s),
+      transform 0.7s cubic-bezier(0.2, 1.25, 0.4, 1) var(--d, 0s);
+  }
+  .ld-reveal[data-in] {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* ---- hover life on cards ---- */
+  /* The lift uses `translate`, so it never undoes a reveal's `transform`. */
+  .ld-lift {
+    transition:
+      translate 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+  .ld-lift.ld-reveal {
+    transition:
+      opacity 0.6s ease var(--d, 0s),
+      transform 0.7s cubic-bezier(0.2, 1.25, 0.4, 1) var(--d, 0s),
+      translate 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+  .ld-lift:hover {
+    translate: -3px -3px;
+    box-shadow: 9px 9px 0 var(--color-ink);
+  }
+  .ld-lift:hover .ld-icon {
+    animation: ld-wiggle-once 0.5s ease-in-out;
+  }
+
+  /* ---- small loops ---- */
+  .ld-arrow {
+    animation: ld-nudge-x 1.6s ease-in-out infinite;
+  }
+  .ld-float {
+    animation: ld-float 5s ease-in-out var(--d, 0s) infinite;
+  }
+  .ld-left {
+    animation: ld-from-left 0.8s cubic-bezier(0.25, 1.4, 0.45, 1) both;
+  }
+  .ld-right {
+    animation: ld-from-right 0.8s cubic-bezier(0.25, 1.4, 0.45, 1) both;
+  }
+  .ld-key {
+    animation: ld-key 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) 0.5s both;
+  }
+  /* Animations inside a reveal wait until it is in view. */
+  .ld-reveal:not([data-in]) .ld-left,
+  .ld-reveal:not([data-in]) .ld-right,
+  .ld-reveal:not([data-in]) .ld-key {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes ld-rise {
+  from { opacity: 0; transform: translateY(40px) rotate(2deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ld-swipe {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ld-drop {
+  from { opacity: 0; transform: translateY(-60px) rotate(-8deg) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ld-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -7px; }
+}
+@keyframes ld-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ld-tick {
+  0% { transform: scale(0) rotate(-30deg); }
+  100% { transform: none; }
+}
+@keyframes ld-strike {
+  to { background-size: 100% 2px; }
+}
+@keyframes ld-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 106 61 / 0.55); }
+  50% { box-shadow: 0 0 0 6px rgb(255 106 61 / 0); }
+}
+@keyframes ld-pop {
+  0% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes ld-wiggle {
+  0%, 82%, 100% { translate: 0 0; transform: none; }
+  86% { transform: rotate(-10deg) scale(1.08); }
+  90% { transform: rotate(8deg) scale(1.08); }
+  94% { transform: rotate(-4deg); }
+}
+@keyframes ld-wiggle-once {
+  0%, 100% { transform: none; }
+  25% { transform: rotate(-12deg) scale(1.1); }
+  60% { transform: rotate(9deg) scale(1.1); }
+}
+@keyframes ld-spark {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.2); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x, 0), var(--y, 0)) scale(1) rotate(160deg); }
+}
+@keyframes ld-nudge {
+  0%, 100% { transform: none; }
+  25% { transform: rotate(-3deg) scale(1.04); }
+  50% { transform: rotate(2.5deg) scale(1.04); }
+  75% { transform: rotate(-1deg); }
+}
+@keyframes ld-shine {
+  0%, 60% { left: -40%; }
+  100% { left: 130%; }
+}
+@keyframes ld-nudge-x {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 4px 0; }
+}
+@keyframes ld-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+@keyframes ld-from-left {
+  from { opacity: 0; transform: translateX(-70px) rotate(-20deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ld-from-right {
+  from { opacity: 0; transform: translateX(70px) rotate(20deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ld-key {
+  from { opacity: 0; transform: scale(0) rotate(-200deg); }
+  to { opacity: 1; transform: none; }
+}

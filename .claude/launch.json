@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "convex",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["convex", "dev"]
+    },
+    {
+      "name": "next",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3002,
+      "autoPort": false
+    }
+  ]
+}

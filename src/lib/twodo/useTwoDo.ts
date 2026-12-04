@@ -1,0 +1,671 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import { useAuthActions } from "@convex-dev/auth/react";
+import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { GOALS_PER_MONTH, emptyReflection, type Board, type Goal, type Owner, type Reflection, type Task, type Who } from "./data";
+import { takeStarter } from "./starter";
+import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
+import { edit, idFor, isLoaded, isTemp, partnerOf, tempId, toBoard } from "./sync";
+import { GOAL_PATH, goalTabOf, VIEW_PATH, viewOf, type GoalTab } from "./routes";
+import { copy } from "./copy";
+
+export type Screen = "loading" | "lock" | "create" | "app";
+export type { GoalTab, View } from "./routes";
+
+/** What lives on this device only: the month you were planning, and passing UI state. */
+type Ui = {
+  /** The screen asked for; the real one also depends on sign-in and board (see `screen` below). */
+  screen: Exclude<Screen, "loading">;
+  keyInput: string;
+  lockError: string;
+  shakeN: number;
+  copied: boolean;
+  /** ISO Monday of the week the board is showing. */
+  viewWeek: string;
+  /** ISO date of the day panel. */
+  selDay: string;
+  /** "2026-11": the month open in the goal planner. */
+  goalMonth: string;
+  openNote: string | null;
+  noteInput: string;
+  burst: number;
+  burstOn: boolean;
+  justDone: string | null;
+  toast: string;
+  toastN: number;
+  toastOn: boolean;
+};
+
+const PREFS_KEY = "twodo-prefs";
+/** The local-only board kept its tabs here; they carry over once. */
+const OLD_KEY = "twodo-board-v2";
+const PREFS = ["goalMonth"] as const satisfies readonly (keyof Ui)[];
+
+const EMPTY: Board = { tasks: [], goals: [], years: {}, habits: [], wins: [], reflections: {} };
+
+function initialUi(): Ui {
+  const today = todayIso();
+  const base: Ui = {
+    screen: "lock",
+    keyInput: "",
+    lockError: "",
+    shakeN: 0,
+    copied: false,
+    viewWeek: mondayOf(today),
+    selDay: today,
+    goalMonth: monthKey(today),
+    openNote: null,
+    noteInput: "",
+    burst: 0,
+    burstOn: false,
+    justDone: null,
+    toast: "",
+    toastN: 0,
+    toastOn: false,
+  };
+  // This hook only runs in the browser (the app is loaded with ssr: false).
+  try {
+    const raw = window.localStorage.getItem(PREFS_KEY) ?? window.localStorage.getItem(OLD_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<Ui>;
+      for (const k of PREFS) if (saved[k] !== undefined) (base as Record<string, unknown>)[k] = saved[k];
+    }
+  } catch {}
+  return base;
+}
+
+/** Days in a row, counting back from yesterday, where everything planned for `who` got done. */
+function streakFor(tasks: Task[], who: Who, today: string) {
+  const byDay = new Map<string, { n: number; done: number }>();
+  for (const t of tasks) {
+    if (t.by !== who || !t.day || t.day >= today) continue;
+    const d = byDay.get(t.day) ?? { n: 0, done: 0 };
+    d.n += 1;
+    if (t.done) d.done += 1;
+    byDay.set(t.day, d);
+  }
+  let streak = 0;
+  // Days with nothing planned neither count nor break the streak.
+  for (let day = addDays(today, -1), i = 0; i < 366; i++, day = addDays(day, -1)) {
+    const d = byDay.get(day);
+    if (!d) continue;
+    if (d.done < d.n) break;
+    streak += 1;
+  }
+  return streak;
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+export function useTwoDo({ confetti = true }: { confetti?: boolean } = {}) {
+  const [ui, setUi] = useState<Ui>(initialUi);
+  const router = useRouter();
+  const pathname = usePathname();
+  const view = viewOf(pathname);
+  const goalTab = goalTabOf(pathname);
+  // Timers read the latest state through this ref.
+  const uiRef = useRef(ui);
+  useEffect(() => {
+    uiRef.current = ui;
+  }, [ui]);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const today = todayIso();
+  const thisWeek = mondayOf(today);
+
+  // ---- server state ----
+  const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
+  const data = useQuery(api.boards.get, isAuthenticated ? {} : "skip");
+  const loaded = isLoaded(data) ? data : null;
+  const board = useMemo(() => (loaded ? toBoard(loaded) : EMPTY), [loaded]);
+  const { signOut } = useAuthActions();
+  const { signIn: googleSignIn } = useSignInWithGoogle(api.auth);
+  const { flowError } = useOauth();
+
+  const patch = useCallback((p: Partial<Ui> | ((prev: Ui) => Partial<Ui>)) => {
+    setUi((prev) => ({ ...prev, ...(typeof p === "function" ? p(prev) : p) }));
+  }, []);
+
+  const later = useCallback((fn: () => void, ms: number) => {
+    timers.current.push(setTimeout(fn, ms));
+  }, []);
+
+  useEffect(() => {
+    const list = timers.current;
+    return () => list.forEach(clearTimeout);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const out: Record<string, unknown> = {};
+      for (const k of PREFS) out[k] = ui[k];
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(out));
+    } catch {}
+  }, [ui]);
+
+  const say = useCallback(
+    (msg: string) => {
+      const n = uiRef.current.toastN + 1;
+      patch({ toast: msg, toastN: n, toastOn: true });
+      later(() => {
+        if (uiRef.current.toastN === n) patch({ toastOn: false });
+      }, 2200);
+    },
+    [patch, later],
+  );
+
+  /** Runs a mutation; if the server turns it down, says why instead of failing silently. */
+  const run = (p: Promise<unknown>) =>
+    p.catch((e: unknown) => {
+      const code = e instanceof ConvexError ? String(e.data) : "";
+      if (code === "NO_PARTNER") return say("Your partner hasn't joined yet");
+      if (code === "JANUARY_FULL") return say(`January already has ${GOALS_PER_MONTH} goals`);
+      say("Couldn't save that. Check your connection and try again.");
+    });
+
+  // ---- mutations, each drawn on screen before the server answers ----
+  const m = {
+    toggle: useMutation(api.tasks.toggle).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        tasks: r.tasks.map((t) =>
+          t._id === a.id ? { ...t, done: !t.done, doneOn: t.done ? null : a.doneOn, seq: t.done ? t.seq : Date.now() } : t,
+        ),
+      })),
+    ),
+    setDay: useMutation(api.tasks.setDay).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, day: a.day, week: a.week, done: false, doneOn: null } : t)) })),
+    ),
+    sendStep: useMutation(api.tasks.sendStep).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, week: a.week, day: null } : t)) })),
+    ),
+    removeTask: useMutation(api.tasks.remove).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ tasks: r.tasks.filter((t) => t._id !== a.id) })),
+    ),
+    addTask: useMutation(api.tasks.add).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        tasks: [
+          ...r.tasks,
+          { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [] },
+        ],
+      })),
+    ),
+    addNote: useMutation(api.tasks.addNote).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, notes: [...t.notes, { by: r.me.id, text: a.text.trim() }] } : t)) })),
+    ),
+    addGoal: useMutation(api.goals.add).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        goals: [
+          ...r.goals,
+          {
+            _id: tempId<"goals">(), _creationTime: Date.now(), boardId: r.board.id, month: a.month, title: a.title.trim(), by: idFor(r, a.by),
+            priority: r.goals.filter((g) => g.month === a.month).length + 1,
+          },
+        ],
+      })),
+    ),
+    updateGoal: useMutation(api.goals.update).withOptimisticUpdate((st, { id, by, ...change }) =>
+      edit(st, (r) => ({ goals: r.goals.map((g) => (g._id === id ? { ...g, ...change, ...(by ? { by: idFor(r, by) } : {}) } : g)) })),
+    ),
+    removeGoal: useMutation(api.goals.remove).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ goals: r.goals.filter((g) => g._id !== a.id) })),
+    ),
+    moveGoal: useMutation(api.goals.move).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const goal = r.goals.find((g) => g._id === a.id);
+        const other = goal && r.goals.find((g) => g.month === goal.month && g.priority === goal.priority + a.dir);
+        if (!goal || !other) return {};
+        return {
+          goals: r.goals.map((g) =>
+            g._id === goal._id ? { ...g, priority: other.priority } : g._id === other._id ? { ...g, priority: goal.priority } : g,
+          ),
+        };
+      }),
+    ),
+    addStep: useMutation(api.goals.addStep).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const goal = r.goals.find((g) => g._id === a.goalId);
+        if (!goal) return {};
+        const by = goal.by === "both" ? r.me.id : goal.by;
+        return {
+          tasks: [
+            ...r.tasks,
+            { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: null, week: null, done: false, by, notes: [], goalId: goal._id },
+          ],
+          goals: r.goals.map((g) => (g._id === goal._id ? { ...g, doneOn: null } : g)),
+        };
+      }),
+    ),
+    carryGoal: useMutation(api.goals.carry),
+    setWord: useMutation(api.plans.setWord).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const has = r.years.some((y) => y.year === a.year);
+        return {
+          years: has
+            ? r.years.map((y) => (y.year === a.year ? { ...y, word: a.word } : y))
+            : [...r.years, { _id: tempId<"years">(), _creationTime: Date.now(), boardId: r.board.id, year: a.year, word: a.word }],
+        };
+      }),
+    ),
+    addBucket: useMutation(api.plans.addBucket).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        bucket: [
+          ...r.bucket,
+          { _id: tempId<"bucket">(), _creationTime: Date.now(), boardId: r.board.id, year: a.year, text: a.text.trim(), by: idFor(r, a.by), done: false },
+        ],
+      })),
+    ),
+    toggleBucket: useMutation(api.plans.toggleBucket).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ bucket: r.bucket.map((b) => (b._id === a.id ? { ...b, done: !b.done } : b)) })),
+    ),
+    removeBucket: useMutation(api.plans.removeBucket).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ bucket: r.bucket.filter((b) => b._id !== a.id), wins: r.wins.filter((w) => w.bucketId !== a.id) })),
+    ),
+    setHabit: useMutation(api.plans.setHabit).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const by = idFor(r, a.by) as (typeof r.habits)[number]["by"];
+        const has = r.habits.some((h) => h.month === a.month && h.by === by);
+        return {
+          habits: has
+            ? r.habits.map((h) => (h.month === a.month && h.by === by ? { ...h, title: a.title } : h))
+            : [...r.habits, { _id: tempId<"habits">(), _creationTime: Date.now(), boardId: r.board.id, month: a.month, by, title: a.title, days: [] }],
+        };
+      }),
+    ),
+    toggleHabitDay: useMutation(api.plans.toggleHabitDay).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const by = idFor(r, a.by) as (typeof r.habits)[number]["by"];
+        const has = r.habits.some((h) => h.month === a.month && h.by === by);
+        const list = has
+          ? r.habits
+          : [...r.habits, { _id: tempId<"habits">(), _creationTime: Date.now(), boardId: r.board.id, month: a.month, by, title: "", days: [] }];
+        return {
+          habits: list.map((h) =>
+            h.month === a.month && h.by === by
+              ? { ...h, days: h.days.includes(a.day) ? h.days.filter((d) => d !== a.day) : [...h.days, a.day].sort((x, y) => x - y) }
+              : h,
+          ),
+        };
+      }),
+    ),
+    addWin: useMutation(api.plans.addWin).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        wins: [...r.wins, { _id: tempId<"wins">(), _creationTime: Date.now(), boardId: r.board.id, date: a.today, text: a.text.trim(), by: r.me.id }],
+      })),
+    ),
+    removeWin: useMutation(api.plans.removeWin).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({ wins: r.wins.filter((w) => w._id !== a.id) })),
+    ),
+    setReflection: useMutation(api.plans.setReflection).withOptimisticUpdate((st, { year, ...change }) =>
+      edit(st, (r) => {
+        const has = r.reflections.some((x) => x.year === year);
+        return {
+          reflections: has
+            ? r.reflections.map((x) => (x.year === year ? { ...x, ...change } : x))
+            : [...r.reflections, { _id: tempId<"reflections">(), _creationTime: Date.now(), boardId: r.board.id, year, ...emptyReflection(), ...change }],
+        };
+      }),
+    ),
+    create: useMutation(api.boards.create),
+    reroll: useMutation(api.boards.reroll),
+    join: useMutation(api.boards.join),
+  };
+
+  /** Plays the confetti burst, with a toast. */
+  const celebrate = (id: string | null, toast: string) => {
+    const n = ui.burst + 1;
+    patch({ burst: n, burstOn: confetti, justDone: id });
+    say(toast);
+    later(() => {
+      if (uiRef.current.burst === n) patch({ burstOn: false, justDone: null });
+    }, copy.burstMs);
+    return n;
+  };
+
+  // ---- the goal picked on the landing page, added once there is a board to put it on ----
+  const startGoal = useMutation(api.goals.start);
+  const boardId = loaded?.board.id;
+  useEffect(() => {
+    if (!boardId) return;
+    const starter = takeStarter();
+    if (!starter) return;
+    startGoal({ month: monthKey(today), week: thisWeek, ...starter })
+      .then((added) => added && say(`“${starter.title}” is on this month's goals, with its steps in this week`))
+      .catch(() => say("Couldn't add your first goal. You can add it under Goals."));
+    // Runs once per board: `takeStarter` forgets the goal as soon as it is read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId]);
+
+  // ---- sign-in and board key ----
+  const fail = (msg: string) => patch({ lockError: msg, shakeN: ui.shakeN + 1 });
+
+  const signIn = async () => {
+    patch({ lockError: "" });
+    const res = await googleSignIn();
+    if ("error" in res && res.error) fail("Couldn't reach Google. Check your connection and try again.");
+  };
+
+  // A failed Google round trip comes back as a flow error after the redirect.
+  const googleError =
+    flowError?.error === "ACCESS_DENIED"
+      ? "Google sign-in was cancelled."
+      : flowError
+        ? "Google sign-in didn't finish. Try again."
+        : "";
+
+  /** Joins the partner's board with the key typed on the lock screen. */
+  const unlock = async () => {
+    const k = ui.keyInput.trim();
+    if (!k) return fail(copy.lockErrors.empty);
+    try {
+      const res = await m.join({ key: k });
+      if (res === "ok") return patch({ screen: "app", lockError: "", keyInput: "" });
+      fail(res === "full" ? copy.lockErrors.full : copy.lockErrors.unknown);
+    } catch {
+      fail("Couldn't reach the board. Check your connection and try again.");
+    }
+  };
+
+  /** Makes a board and its key, or a new key while nobody else has joined. */
+  const generate = () => {
+    patch({ copied: false });
+    run(loaded ? m.reroll() : m.create());
+  };
+
+  const newKey = loaded?.board.key ?? "";
+  const copyKey = () => {
+    navigator.clipboard?.writeText(newKey).catch(() => {});
+    patch({ copied: true });
+    later(() => patch({ copied: false }), 1800);
+  };
+
+  /** Opens the key screen again from the board, to share the key or check who holds it. */
+  const showKey = () => patch({ screen: "create", copied: false });
+
+  const logOut = async () => {
+    await signOut();
+    patch({ screen: "lock", keyInput: "", lockError: "", openNote: null });
+  };
+
+  // ---- week navigation ----
+  const showWeek = (monday: string) =>
+    patch({ viewWeek: monday, selDay: monday === thisWeek ? today : monday, openNote: null, noteInput: "" });
+  const stepWeek = (n: number) => showWeek(addDays(ui.viewWeek, 7 * n));
+  const goToday = () => showWeek(thisWeek);
+
+  // ---- tasks ----
+  const goalOf = (t?: Task) => (t?.goalId ? board.goals.find((g) => g.id === t.goalId) : undefined);
+
+  const toggle = (id: string) => {
+    const t = board.tasks.find((x) => x.id === id);
+    if (!t || isTemp(id)) return;
+    run(m.toggle({ id: t.id as Id<"tasks">, today, doneOn: dayDate(today) }));
+    if (t.done) return;
+
+    const goal = goalOf(t);
+    const steps = goal ? board.tasks.filter((x) => x.goalId === goal.id) : [];
+    if (goal && !goal.doneOn && steps.every((x) => x.done || x.id === id)) {
+      celebrate(id, copy.goalDone(goal.title, goal.reward));
+      return;
+    }
+    const todays = board.tasks.filter((x) => x.day === today);
+    const cleared = t.day === today && todays.every((x) => x.done || x.id === id);
+    celebrate(id, copy.celebrate({ n: ui.burst + 1, cleared, streak }));
+  };
+
+  /** Plans a to-do for a day, or with `null` puts it back in the list of the week being shown. */
+  const setDay = (id: string, day: string | null) => {
+    if (isTemp(id)) return;
+    run(m.setDay({ id: id as Id<"tasks">, day, week: day ? mondayOf(day) : ui.viewWeek }));
+  };
+
+  const assign = (id: string, day: string) => {
+    setDay(id, day);
+    say(copy.planned(fromIso(day).toLocaleDateString("en-US", { weekday: "long" })));
+  };
+
+  const remove = (id: string) => {
+    if (!isTemp(id)) run(m.removeTask({ id: id as Id<"tasks"> }));
+  };
+
+  /** Returns true when a task was added, so the caller can clear its field. */
+  const addTask = (title: string, day: string | null) => {
+    if (!title.trim()) return false;
+    run(m.addTask({ title, day, week: day ? mondayOf(day) : ui.viewWeek }));
+    return true;
+  };
+
+  const addNote = (id: string) => {
+    const text = ui.noteInput.trim();
+    if (!text || isTemp(id)) return;
+    run(m.addNote({ id: id as Id<"tasks">, text }));
+    patch({ noteInput: "" });
+  };
+
+  const toggleNote = (id: string) => patch((p) => ({ openNote: p.openNote === id ? null : id, noteInput: "" }));
+
+  // ---- goals ----
+  const openMonth = (month: string) => {
+    patch({ goalMonth: month });
+    if (pathname !== GOAL_PATH.month) router.push(GOAL_PATH.month);
+  };
+  /** Opens a goal-planner page: year, month, wins or reflections. */
+  const openGoalTab = (tab: GoalTab) => router.push(GOAL_PATH[tab]);
+
+  /** Shows a week on the board page, with `day` selected if given. */
+  const openWeek = (monday: string, day?: string) => {
+    showWeek(monday);
+    if (day) patch({ selDay: day });
+    router.push(VIEW_PATH.week);
+  };
+  const stepMonth = (n: number) => patch((p) => ({ goalMonth: addMonths(p.goalMonth, n) }));
+
+  const addGoal = (month: string, title: string, by: Owner) => {
+    const count = board.goals.filter((g) => g.month === month).length;
+    if (!title.trim() || count >= GOALS_PER_MONTH) return false;
+    run(m.addGoal({ month, title, by }));
+    return true;
+  };
+
+  const updateGoal = (id: string, change: Partial<Goal>) => {
+    if (isTemp(id)) return;
+    const { title, by, start, end, reward } = change;
+    // Only the fields being changed are sent.
+    const fields = Object.fromEntries(Object.entries({ title, by, start, end, reward }).filter(([, v]) => v !== undefined));
+    run(m.updateGoal({ id: id as Id<"goals">, ...fields }));
+  };
+
+  /** Deleting a goal drops its unscheduled steps; planned or done ones stay as plain to-dos. */
+  const removeGoal = (id: string) => {
+    if (!isTemp(id)) run(m.removeGoal({ id: id as Id<"goals"> }));
+  };
+
+  /** Swaps a goal with its neighbour in the month's priority order. */
+  const moveGoal = (id: string, dir: -1 | 1) => {
+    if (!isTemp(id)) run(m.moveGoal({ id: id as Id<"goals">, dir }));
+  };
+
+  const addStep = (goalId: string, title: string) => {
+    if (!title.trim() || isTemp(goalId) || !board.goals.some((g) => g.id === goalId)) return false;
+    run(m.addStep({ goalId: goalId as Id<"goals">, title }));
+    return true;
+  };
+
+  /** Puts a step in a week's list (`null` takes it back off the board). */
+  const sendStep = (id: string, week: string | null) => {
+    if (isTemp(id)) return;
+    run(m.sendStep({ id: id as Id<"tasks">, week }));
+    if (week) say(`Added to the week of ${weekLabel(week)}`);
+  };
+
+  // ---- year, habits, wins, reflections ----
+  const yearPlan = (year: number) => board.years[String(year)] ?? { word: "", bucket: [] };
+
+  const setWord = (year: number, word: string) => run(m.setWord({ year, word }));
+
+  const addBucket = (year: number, text: string, by: Owner) => {
+    if (!text.trim()) return false;
+    run(m.addBucket({ year, text, by }));
+    return true;
+  };
+
+  const toggleBucket = (year: number, id: string) => {
+    const item = yearPlan(year).bucket.find((b) => b.id === id);
+    if (!item || isTemp(id)) return;
+    run(m.toggleBucket({ id: id as Id<"bucket">, today }));
+    if (!item.done) celebrate(null, copy.goalDone(item.text));
+  };
+
+  const removeBucket = (_year: number, id: string) => {
+    if (!isTemp(id)) run(m.removeBucket({ id: id as Id<"bucket"> }));
+  };
+
+  const habitFor = (month: string, by: Who) => board.habits.find((h) => h.month === month && h.by === by);
+  const setHabit = (month: string, by: Who, title: string) => run(m.setHabit({ month, by, title }));
+  const toggleHabitDay = (month: string, by: Who, day: number) => run(m.toggleHabitDay({ month, by, day }));
+
+  const addWin = (text: string) => {
+    if (!text.trim()) return false;
+    run(m.addWin({ text, today }));
+    return true;
+  };
+  const removeWin = (id: string) => {
+    if (!isTemp(id)) run(m.removeWin({ id: id as Id<"wins"> }));
+  };
+
+  const reflectionFor = (year: number) => board.reflections[String(year)] ?? emptyReflection();
+  const setReflection = (year: number, change: Partial<Reflection>) => run(m.setReflection({ year, ...change }));
+
+  /** Copies an unfinished goal, with its open steps, into January of the next year. */
+  const carryGoal = (id: string) => {
+    if (isTemp(id)) return;
+    run(m.carryGoal({ id: id as Id<"goals"> }).then((month) => say(`Carried into January ${yearOf(`${month}-01`)}`)));
+  };
+
+  // ---- derived ----
+  const partner = loaded ? partnerOf(loaded) : undefined;
+  const meName = firstName(data?.me.name ?? "") || "You";
+  const paName = firstName(partner?.name ?? "") || "Partner";
+  const people = {
+    me: { name: meName, initial: meName.charAt(0).toUpperCase(), image: data?.me.image ?? "" },
+    pa: { name: paName, initial: paName.charAt(0).toUpperCase(), image: partner?.image ?? "" },
+  };
+  const holders = loaded?.board.members.length ?? 0;
+  const streak = streakFor(board.tasks, "me", today);
+  const partnerStreak = streakFor(board.tasks, "pa", today);
+
+  // Which screen to show follows from sign-in and the board, not only from what was asked for.
+  const screen: Screen =
+    authLoading || (isAuthenticated && data === undefined)
+      ? "loading"
+      : !isAuthenticated
+        ? "lock"
+        : ui.screen === "create"
+          ? "create"
+          : loaded
+            ? "app"
+            : "lock";
+
+  const s = {
+    ...board,
+    ...ui,
+    view,
+    goalTab,
+    screen,
+    lockError: ui.lockError || googleError,
+    newKey,
+    holders,
+    myName: meName,
+    partnerName: paName,
+    streak,
+    partnerStreak,
+  };
+
+  const todays = board.tasks.filter((t) => t.day === today);
+  const todayCleared = todays.length > 0 && todays.every((t) => t.done);
+
+  const days = weekDays(ui.viewWeek).map((d) => {
+    const list = board.tasks.filter((t) => t.day === d.id);
+    const done = list.filter((t) => t.done).length;
+    const allDone = list.length > 0 && done === list.length;
+    let dot: "hit" | "miss" | "future" = "future";
+    if (d.id < today) dot = allDone ? "hit" : "miss";
+    if (d.id === today) dot = todayCleared ? "hit" : "future";
+    return {
+      ...d,
+      on: d.id === ui.selDay,
+      isToday: d.id === today,
+      done,
+      count: list.length,
+      pct: list.length ? Math.round((done / list.length) * 100) : 0,
+      dot,
+    };
+  });
+
+  const sel = days.find((d) => d.on) ?? days[0];
+  const dayTasks = board.tasks.filter((t) => t.day === sel.id);
+  const backlog = board.tasks.filter((t) => t.day === null && t.week === ui.viewWeek);
+  const archive = board.tasks.filter((t) => t.done).sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
+
+  /** Steps, progress and owner details for a goal. */
+  const goalInfo = (g: Goal) => {
+    const steps = board.tasks.filter((t) => t.goalId === g.id);
+    const done = steps.filter((t) => t.done).length;
+    return {
+      ...g,
+      steps,
+      done,
+      pct: steps.length ? Math.round((done / steps.length) * 100) : 0,
+      finished: !!g.doneOn,
+    };
+  };
+  const goalsFor = (month: string) =>
+    board.goals.filter((g) => g.month === month).sort((a, b) => a.priority - b.priority).map(goalInfo);
+
+  const left = todays.filter((t) => !t.done).length;
+
+  return {
+    s,
+    patch,
+    today,
+    thisWeek,
+    /** Signed in with Google (the board may still be missing). */
+    signedIn: isAuthenticated,
+    isThisWeek: ui.viewWeek === thisWeek,
+    weekLabel: weekLabel(ui.viewWeek),
+    people,
+    days,
+    sel,
+    dayTasks,
+    backlog,
+    archive,
+    streakShown: streak + (todayCleared ? 1 : 0),
+    todayCleared,
+    streakHint: copy.streakHint(todayCleared, left),
+    holdersLine: copy.holdersLine(holders, paName),
+    goal: {
+      month: ui.goalMonth,
+      year: yearOf(`${ui.goalMonth}-01`),
+      goalsFor,
+      goalOf,
+      yearPlan,
+      habitFor,
+      reflectionFor,
+      wins: [...board.wins].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1)),
+    },
+    actions: {
+      signIn, signOut: logOut, unlock, generate, copyKey, showKey,
+      toggle, setDay, assign, remove, addTask, addNote, toggleNote,
+      stepWeek, goToday, showWeek, openWeek, openGoalTab,
+      openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
+      setWord, addBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
+    },
+  };
+}
+
+export type TwoDo = ReturnType<typeof useTwoDo>;
+export type GoalInfo = ReturnType<TwoDo["goal"]["goalsFor"]>[number];

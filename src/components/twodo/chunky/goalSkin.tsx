@@ -1,0 +1,77 @@
+import type { Skin } from "../goals/skin";
+import { ArrowUpIcon, CheckIcon, ChevronIcon, CloseIcon, PlusIcon, StarIcon, TargetIcon, TrophyIcon } from "../icons";
+
+const row = "rounded-[16px] border-3 border-ink";
+
+/** The goal planner in the "Chunky playful" look. */
+export const chunkySkin: Skin = {
+  id: "ch",
+  gap: "gap-[22px]",
+  panel: "card p-4 sm:p-[22px]",
+  panelAlt: "card bg-butter p-4 sm:p-[22px]",
+  panelDone: "bg-mint-soft",
+  panelAdd: "border-dashed",
+  h1: "font-display text-[28px] leading-tight font-bold sm:text-[34px]",
+  h2: "font-display text-[22px] font-bold sm:text-[26px]",
+  h3: "font-display text-xl font-bold",
+  label: "ck-hand",
+  muted: "font-semibold text-muted",
+  strong: "font-bold",
+  doneText: "text-muted line-through decoration-coral decoration-2",
+  nav: "rounded-full border-3 border-ink bg-white p-1 shadow-chunky-sm",
+  tab: "tab max-sm:text-[15px]",
+  field: "field",
+  fieldSm: "field min-h-11 text-base",
+  textarea: "field",
+  wordField: "field min-h-16 text-center font-display text-[26px] font-bold sm:text-[30px]",
+  titleField:
+    "rounded-xl border-2 border-transparent bg-transparent font-display text-[21px] leading-tight font-bold hover:border-line focus:border-ink sm:text-2xl",
+  addBtn: "btn min-h-[52px] w-[52px] bg-coral",
+  addBtnSm: "btn min-h-11 w-11 bg-coral",
+  btn: "btn",
+  icon: "icon-btn",
+  pill: "rounded-full border-2 border-ink bg-white px-3 py-1.5 text-sm font-extrabold",
+  pillOn: "rounded-full border-2 border-ink bg-sun px-3 py-1 text-sm font-extrabold",
+  select: "rounded-full border-2 border-ink bg-sun text-sm font-extrabold",
+  ownerWrap: "rounded-full border-2 border-ink bg-white",
+  ownerOn: "rounded-full bg-ink",
+  av: "av",
+  avPa: "pa",
+  avSm: "size-7 text-xs",
+  row: `${row} bg-cream`,
+  rowDone: `${row} bg-done`,
+  rowAuto: `${row} bg-butter`,
+  empty: "rounded-[18px] border-[2.5px] border-dashed border-ink font-bold",
+  badge: "-rotate-3 rounded-[14px] border-3 border-ink bg-sun font-display text-lg font-bold",
+  count: "rounded-full border-2 border-ink px-3 py-0.5 text-sm font-extrabold",
+  dateTag: "rounded-xl border-2 border-ink bg-white font-extrabold",
+  chip: "rounded-[12px] border-2 border-ink bg-butter px-2 py-0.5 text-[13px] font-extrabold",
+  track: "h-4 rounded-full border-3 border-ink bg-white",
+  trackThin: "h-2.5 rounded-full border-2 border-ink bg-white",
+  fill: "bg-coral",
+  fillDone: "bg-mint",
+  habitOn: "rounded-[10px] border-2 border-ink bg-mint text-ink",
+  habitOff: "rounded-[10px] border-2 border-line bg-white text-muted",
+  habitToday: "outline-3 outline-offset-1 outline-ink",
+  month: "rounded-[20px] border-3 border-ink",
+  monthNow: "bg-sun shadow-chunky-sm",
+  monthPast: "bg-done",
+  monthFuture: "bg-cream",
+  monthTag: "rounded-full border-2 border-ink bg-white px-2 py-px text-[11px] font-extrabold",
+  check: ({ pressed, label, onClick }) => (
+    <button className="check size-10" aria-pressed={pressed} aria-label={label} onClick={onClick}>
+      <CheckIcon size={20} className="text-ink" />
+    </button>
+  ),
+  icons: {
+    plus: (n) => <PlusIcon size={n} />,
+    close: (n) => <CloseIcon size={n} />,
+    left: (n) => <ChevronIcon dir="left" size={n} className="text-ink" />,
+    right: (n) => <ChevronIcon size={n} className="text-ink" />,
+    up: (n) => <ArrowUpIcon size={n} />,
+    down: (n) => <ArrowUpIcon size={n} className="rotate-180" />,
+    trophy: (n) => <TrophyIcon size={n} className="text-ink" />,
+    star: (n) => <StarIcon size={n} />,
+    target: (n) => <TargetIcon size={n} />,
+  },
+};

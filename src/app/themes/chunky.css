@@ -1,0 +1,64 @@
+/*
+ * The board, in the look of the landing page: DM Sans with tight bold headings, handwritten labels,
+ * and thick ink outlines. Scoped to `.ck`, the board's frame.
+ */
+@layer components {
+  .ck {
+    --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+    --font-display: var(--font-dm-sans), system-ui, sans-serif;
+    font-family: var(--font-sans);
+  }
+  .ck :is(h1, h2, h3, .font-display) {
+    letter-spacing: -0.025em;
+  }
+  /* The wordmark keeps its rounded face, as on the landing page. */
+  .ck .ck-logo {
+    font-family: var(--font-fredoka), system-ui, sans-serif;
+    letter-spacing: -0.5px;
+  }
+
+  .ck .card {
+    border-radius: 22px;
+  }
+  .ck .btn {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .ck .field {
+    background: #fbfaf6;
+    border-radius: 14px;
+  }
+  .ck .field:focus {
+    outline: none;
+    border-color: var(--color-coral);
+  }
+
+  /* Tabs read like the landing page's goal chips: outlined, ink when chosen. */
+  .ck .tab {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 2px solid var(--color-ink);
+    background: #fff;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .ck .tab:hover {
+    background: var(--color-butter);
+  }
+  .ck .tab[aria-pressed="true"],
+  .ck .tab[aria-current="page"] {
+    background: var(--color-ink);
+    color: #fff;
+  }
+
+  /* Handwritten labels, like "This year" and "Try one →". */
+  .ck .ck-hand {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: 21px;
+    line-height: 1;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--color-ink);
+  }
+}
