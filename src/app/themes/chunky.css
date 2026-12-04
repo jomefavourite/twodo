@@ -1,0 +1,157 @@
+/*
+ * The board, in the look of the landing page: DM Sans with tight bold headings, handwritten labels,
+ * and thick ink outlines. Scoped to `.ck`, the board's frame.
+ */
+@layer components {
+  .ck {
+    --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+    --font-display: var(--font-dm-sans), system-ui, sans-serif;
+    font-family: var(--font-sans);
+  }
+  .ck :is(h1, h2, h3, .font-display) {
+    letter-spacing: -0.025em;
+  }
+  /* The wordmark keeps its rounded face, as on the landing page. */
+  .ck .ck-logo {
+    font-family: var(--font-fredoka), system-ui, sans-serif;
+    letter-spacing: -0.5px;
+  }
+
+  .ck .card {
+    border-radius: 22px;
+  }
+  .ck .btn {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .ck .field {
+    background: #fbfaf6;
+    border-radius: 14px;
+  }
+  .ck .field:focus {
+    outline: none;
+    border-color: var(--color-coral);
+  }
+
+  /* Tabs read like the landing page's goal chips: outlined, ink when chosen. */
+  .ck .tab {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 2px solid var(--color-ink);
+    background: #fff;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .ck .tab:hover {
+    background: var(--color-butter);
+  }
+  .ck .tab[aria-pressed="true"],
+  .ck .tab[aria-current="page"] {
+    background: var(--color-ink);
+    color: #fff;
+  }
+
+  /* Handwritten labels, like "This year" and "Try one →". */
+  .ck .ck-hand {
+    font-family: var(--font-hand);
+    font-weight: 700;
+    font-size: 21px;
+    line-height: 1;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--color-ink);
+  }
+}
+
+/*
+ * The sky look, on every page: soft tiles on a cream sheet instead of outlined boxes with a hard
+ * shadow, and lighter fields and buttons to match.
+ */
+@layer components {
+  .ck .tile {
+    background: #fff;
+    border-radius: 24px;
+  }
+  /* The few cards left outside the sky pages (the lock screen, the board key) float softly too. */
+  .ck .card {
+    border: 2px solid var(--color-line);
+    box-shadow: 0 18px 40px -22px rgb(27 26 46 / 0.35);
+  }
+  .ck .field {
+    border-width: 2px;
+    border-color: var(--color-line);
+    background: #fff;
+  }
+  .ck .btn {
+    box-shadow: none;
+  }
+  .ck .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: none;
+  }
+  .ck .btn:active {
+    transform: translateY(1px);
+  }
+}
+/*
+ * Unlayered so they beat the icons' own text-ink utility on the sky band. A popup opened from the
+ * band (the month picker) is white, so it keeps its ink icons.
+ */
+.sky-band .icon-btn:not([role="dialog"] *),
+.sky-band .icon-btn:not([role="dialog"] *) svg {
+  color: var(--sky-muted);
+}
+.sky-band .icon-btn:not([role="dialog"] *):hover {
+  border-color: transparent;
+  background: var(--sky-hover);
+}
+.sky-band .icon-btn:not([role="dialog"] *):hover svg {
+  color: var(--sky-fg);
+}
+.sky-band svg.text-ink:not([role="dialog"] *, .icon-btn *) {
+  color: inherit;
+}
+/* Sun-filled pills on the band keep ink text. */
+.sky-band button.bg-sun {
+  color: var(--color-ink);
+}
+
+/* Clouds drift a little and the afternoon sun turns slowly; both hold still for reduced motion. */
+/* The loading frame's placeholders breathe gently while the board loads. */
+.skel-bar {
+  animation: skel-breathe 1.1s ease-in-out infinite alternate;
+}
+@keyframes skel-breathe {
+  to {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel-bar {
+    animation: none;
+  }
+}
+
+.sky-cloud {
+  animation: sky-drift 9s ease-in-out infinite alternate;
+}
+.sky-cloud-slow {
+  animation-duration: 14s;
+  animation-direction: alternate-reverse;
+}
+.sky-spin {
+  animation: sky-spin 60s linear infinite;
+}
+@keyframes sky-drift {
+  from { transform: translateX(-10px); }
+  to { transform: translateX(10px); }
+}
+@keyframes sky-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-cloud,
+  .sky-spin {
+    animation: none;
+  }
+}

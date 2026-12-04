@@ -1,26 +1,373 @@
 @import "tailwindcss";
+@import "./themes/chunky.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* TwoDo */
+@theme {
+  --color-ink: #1b1a2e;
+  --color-muted: #55536a;
+  --color-placeholder: #76738a;
+  --color-cream: #fffdf7;
+  --color-butter: #fff1cc;
+  --color-sun: #ffc233;
+  --color-coral: #ff6a3d;
+  --color-mint: #2ec4a6;
+  --color-mint-soft: #e4fbf5;
+  --color-blue: #3d5afe;
+  --color-pink: #ff8fc7;
+  --color-line: #eeebe2;
+  --color-done: #f3f1ea;
+  --color-blush: #ffe3da;
+  --color-night: #23255a;
+
+  --font-sans: var(--font-nunito), system-ui, sans-serif;
+  --font-display: var(--font-fredoka), system-ui, sans-serif;
+  --font-hand: var(--font-caveat), cursive;
+  --font-note: var(--font-dm-sans), system-ui, sans-serif;
+
+  --shadow-chunky: 6px 6px 0 var(--color-ink);
+  --shadow-chunky-sm: 3px 3px 0 var(--color-ink);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  /* Keep room for the scrollbar on every page, so short pages don't jump sideways. */
+  html {
+    scrollbar-gutter: stable;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    /* Graph paper behind every page, the same as the landing page. */
+    background:
+      linear-gradient(#e7edf7 1px, transparent 1px) 0 0 / 28px 28px,
+      linear-gradient(90deg, #e7edf7 1px, transparent 1px) 0 0 / 28px 28px,
+      #fbfaf6;
+  }
+  a:not([class]) {
+    color: var(--color-blue);
+  }
+  a:not([class]):hover {
+    color: var(--color-ink);
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  input {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 3px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .card {
+    background: #fff;
+    border: 3px solid var(--color-ink);
+    border-radius: 26px;
+    box-shadow: var(--shadow-chunky);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 50px;
+    padding: 0 22px;
+    border: 3px solid var(--color-ink);
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 17px;
+    background: #fff;
+    box-shadow: var(--shadow-chunky-sm);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 5px 5px 0 var(--color-ink);
+  }
+  .btn:active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+
+  .field {
+    width: 100%;
+    min-height: 52px;
+    border: 3px solid var(--color-ink);
+    border-radius: 16px;
+    padding: 0 16px;
+    font-size: 17px;
+    background: var(--color-cream);
+  }
+  .field::placeholder {
+    color: var(--color-placeholder);
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background: transparent;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 16px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .tab:hover {
+    border-color: var(--color-ink);
+  }
+  .tab[aria-pressed="true"],
+  .tab[aria-current="page"] {
+    background: var(--color-ink);
+    color: #fff;
+  }
+
+  /* The tick's bounce on a to-do row. */
+  .pop {
+    animation: pop 0.7s cubic-bezier(0.3, 1.7, 0.5, 1);
+  }
+
+  .check {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 3px solid var(--color-ink);
+    background: #fff;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    transition: background 0.2s ease;
+  }
+  .check:hover {
+    background: var(--color-mint-soft);
+  }
+  .check svg {
+    opacity: 0;
+    transform: scale(0.2) rotate(-30deg);
+    transition: transform 0.4s cubic-bezier(0.3, 1.9, 0.5, 1), opacity 0.2s ease;
+  }
+  .check[aria-pressed="true"] {
+    background: var(--color-mint);
+  }
+  .check[aria-pressed="true"] svg {
+    opacity: 1;
+    transform: none;
+  }
+
+  .icon-btn {
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    border: 2px solid transparent;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--color-muted);
+  }
+  .icon-btn:hover,
+  .icon-btn[aria-expanded="true"] {
+    border-color: var(--color-ink);
+    background: var(--color-butter);
+    color: var(--color-ink);
+  }
+  .icon-btn.has {
+    color: var(--color-ink);
+  }
+
+  .av {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2.5px solid var(--color-ink);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+    flex: none;
+    background: var(--color-sun);
+    color: var(--color-ink);
+  }
+  .av.pa {
+    background: var(--color-blue);
+    color: #fff;
+  }
+  .av.waiting {
+    background: #fff;
+    color: var(--color-muted);
+    border-style: dashed;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: -1px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--color-blue);
+    color: #fff;
+    border: 2px solid var(--color-ink);
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 15px;
+    text-align: center;
+  }
+
+  .notes {
+    padding: 14px;
+    border: 3px dashed var(--color-ink);
+    border-radius: 18px;
+    background: var(--color-cream);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bubble {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 2px solid var(--color-ink);
+    border-radius: 4px 16px 16px 16px;
+    background: #fff;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 22px 12px 14px;
+    border: 3px solid var(--color-ink);
+    border-radius: 999px;
+    background: var(--color-ink);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 18px;
+    box-shadow: 4px 4px 0 var(--color-sun);
+    animation: toastIn 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+    white-space: nowrap;
+  }
+  /* Phones: let a long toast wrap instead of running off the screen. */
+  @media (max-width: 639px) {
+    /* Sits above the add bar fixed to the bottom of the week page on phones. */
+    .toast { bottom: 92px; font-size: 16px; width: max-content; max-width: calc(100vw - 32px); white-space: normal; border-radius: 26px; }
+  }
+
+  /* The "DONE!" rubber stamp that lands on a ticked row (see Stamp.tsx). */
+  .stamp {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    pointer-events: none;
+    padding: 0 10px;
+    border: 3px solid var(--color-coral);
+    border-radius: 10px;
+    color: var(--color-coral);
+    font-family: var(--font-fredoka), system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 20px;
+    line-height: 1.35;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    mix-blend-mode: multiply;
+    /* Its resting place, so it still shows (without moving) when motion is reduced. */
+    transform: translate(-50%, -50%) rotate(-10deg);
+    animation: stamp 1.3s cubic-bezier(0.5, 0, 0.4, 1.4) forwards;
+  }
+  .stamp-thud {
+    animation: thud 0.3s 0.28s;
+  }
+
+}
+
+@utility animate-flicker {
+  transform-origin: 50% 90%;
+  animation: flicker 1.8s ease-in-out infinite;
+}
+@utility animate-bounce-in {
+  animation: bounceIn 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@utility animate-shake {
+  animation: shake 0.45s ease;
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.05) rotate(-1.5deg); }
+  55% { transform: scale(0.97) rotate(1deg); }
+  100% { transform: none; }
+}
+@keyframes flicker {
+  0%, 100% { transform: scale(1) rotate(-3deg); }
+  50% { transform: scale(1.08) rotate(3deg); }
+}
+@keyframes bounceIn {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-10px) rotate(-1deg); }
+  40% { transform: translateX(9px) rotate(1deg); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(4px); }
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-10deg) scale(2.4); }
+  25% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(0.92); }
+  32% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); }
+  78% { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-10deg) scale(1.04); }
+}
+@keyframes thud {
+  30% { transform: translateY(2px); }
+  60% { transform: translateY(-1px); }
+}
+@keyframes toastIn {
+  0% { transform: translate(-50%, 40px) scale(0.8); opacity: 0; }
+  100% { transform: translate(-50%, 0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .toast {
+    transform: translateX(-50%);
+  }
 }
