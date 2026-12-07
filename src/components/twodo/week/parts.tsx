@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Task, Who } from "@/lib/twodo/data";
 import { monthKey } from "@/lib/twodo/dates";
 import { goalNudges, type Nudge, type NudgeAction } from "@/lib/twodo/nudges";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, FlameIcon, NoteIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
+import { CheckIcon, FlameIcon, NoteIcon, PencilIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
 import { GoalChip } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
 import { NotesPanel } from "../chunky/TaskNotes";
@@ -165,6 +165,59 @@ export function Streaks({ app }: { app: TwoDo }) {
   );
 }
 
+/**
+ * A to-do's title as a field, opened from "Edit" in its menu. It grows with the text; Enter or
+ * tapping away saves, Escape puts it back. An empty title is ignored, so the old one stays.
+ */
+function TitleEdit({ value, onSave, onClose, hint, className = "" }: { value: string; onSave: (title: string) => void; onClose: () => void; hint?: string; className?: string }) {
+  const [text, setText] = useState(value);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Closing unmounts the field, which can blur it too; this keeps one close from saving twice.
+  const closed = useRef(false);
+  const close = (save: boolean) => {
+    if (closed.current) return;
+    closed.current = true;
+    if (save) onSave(text);
+    onClose();
+  };
+  useEffect(() => {
+    const el = ref.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  return (
+    <span className="flex flex-col gap-1">
+      <textarea
+        ref={ref}
+        rows={1}
+        value={text}
+        maxLength={300}
+        aria-label="To-do"
+        enterKeyHint="done"
+        onChange={(e) => setText(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            close(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            close(false);
+          }
+        }}
+        onBlur={() => close(true)}
+        className={`w-full resize-none overflow-hidden rounded-[10px] border-2 border-ink bg-white px-2 py-1 leading-snug font-bold outline-none focus-visible:shadow-[0_0_0_3px_rgba(255,107,74,0.35)] ${className}`}
+      />
+      {hint && <span className="text-[12px] font-bold text-muted">{hint}</span>}
+    </span>
+  );
+}
+
 /** A to-do on a day: tick, title, goal and owner, with its actions in a "⋯" menu. */
 export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
   const { actions, people, s } = app;
@@ -173,6 +226,7 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
   const open = s.openNote === t.id;
   const routine = app.routineOf(t);
   const [editRepeat, setEditRepeat] = useState(false);
+  const [editing, setEditing] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       <div className={`relative flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
@@ -186,7 +240,17 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
           <CheckIcon size={18} className="text-ink" />
         </button>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : ""}`}>{t.title}</span>
+          {editing ? (
+            <TitleEdit
+              value={t.title}
+              hint={routine ? "Renames the days it repeats on from today" : undefined}
+              onSave={(title) => actions.renameTask(t.id, title)}
+              onClose={() => setEditing(false)}
+              className="text-[16px]"
+            />
+          ) : (
+            <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : ""}`}>{t.title}</span>
+          )}
           <span className="flex flex-wrap items-center gap-1.5">
             {routine && <RepeatChip days={routine.days} />}
             <GoalChip app={app} k={chunkySkin} task={t} />
@@ -194,7 +258,7 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
           </span>
         </span>
         <Face person={who} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} title={`Added by ${who.name}`} />
-        <TaskMenu app={app} t={t} onEditRepeat={() => setEditRepeat(true)} />
+        <TaskMenu app={app} t={t} onEdit={() => setEditing(true)} onEditRepeat={() => setEditRepeat(true)} />
       </div>
       {routine && editRepeat && (
         <div className="flex flex-col gap-2 rounded-[16px] border-2 border-ink bg-white p-2" role="menu" aria-label={`How ${t.title} repeats`}>
@@ -223,15 +287,16 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
 }
 
 /**
- * The "⋯" menu on a to-do: notes, back to later, delete. A repeating to-do's copy instead offers to
+ * The "⋯" menu on a to-do: edit, notes, back to later, delete. A repeating to-do's copy instead offers to
  * change how it repeats, skip just this day, or stop repeating (ticked days stay in the archive).
  */
-function TaskMenu({ app, t, onEditRepeat }: { app: TwoDo; t: Task; onEditRepeat: () => void }) {
+function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdit: () => void; onEditRepeat: () => void }) {
   const { actions } = app;
   const count = t.notes?.length ?? 0;
   const notesOpen = app.s.openNote === t.id;
   const routine = app.routineOf(t);
   const notesItem = { label: notesOpen ? "Hide notes" : count ? `Notes (${count})` : "Add a note", icon: <NoteIcon size={18} />, run: () => actions.toggleNote(t.id) };
+  const editItem = { label: "Edit", icon: <PencilIcon size={18} />, run: onEdit };
   const skipLabel = t.day === app.today ? "Skip today" : t.day ? `Skip ${DAY_NAMES[weekdayIndex(t.day)]}` : "Skip this one";
   return (
     <MoreMenu
@@ -241,12 +306,14 @@ function TaskMenu({ app, t, onEditRepeat }: { app: TwoDo; t: Task; onEditRepeat:
       items={
         routine
           ? [
+              editItem,
               notesItem,
               { label: "Change repeat", icon: <RepeatIcon size={18} />, run: onEditRepeat },
               { label: skipLabel, icon: <UndoIcon size={18} />, run: () => actions.remove(t.id) },
               { label: "Stop repeating", icon: <TrashIcon size={18} />, run: () => actions.stopRoutine(routine.id), danger: true },
             ]
           : [
+              editItem,
               notesItem,
               { label: "Move to later this week", icon: <UndoIcon size={18} />, run: () => actions.setDay(t.id, null) },
               { label: "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
@@ -256,9 +323,10 @@ function TaskMenu({ app, t, onEditRepeat }: { app: TwoDo; t: Task; onEditRepeat:
   );
 }
 
-/** An unplanned to-do: one tap for today, a day picker, and a "⋯" menu to delete it. */
+/** An unplanned to-do: one tap for today, a day picker, and a "⋯" menu to edit or delete it. */
 export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
   const [pick, setPick] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { actions, people } = app;
   const todayInWeek = app.days.some((d) => d.isToday);
   return (
@@ -269,7 +337,11 @@ export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
         <Face person={people[t.by]} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} />
         <div className="flex min-w-0 flex-1 flex-col gap-2 @xs:flex-row @xs:items-center @xs:gap-3">
           <span className="flex min-w-0 flex-col gap-0.5 @xs:flex-1">
-            <span className="text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{t.title}</span>
+            {editing ? (
+              <TitleEdit value={t.title} onSave={(title) => actions.renameTask(t.id, title)} onClose={() => setEditing(false)} className="text-[16px]" />
+            ) : (
+              <span className="text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{t.title}</span>
+            )}
             <GoalChip app={app} k={chunkySkin} task={t} />
           </span>
           <span className="flex flex-none flex-wrap items-center gap-1.5">
@@ -293,6 +365,7 @@ export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
           menuLabel={`Actions for ${t.title}`}
           triggerClassName="icon-btn -mr-1 size-8 text-[18px] font-bold"
           items={[
+            { label: "Edit", icon: <PencilIcon size={18} />, run: () => setEditing(true) },
             // A goal step can go back to its goal, off the week, without being deleted.
             ...(t.goalId ? [{ label: "Back to the goal", icon: <UndoIcon size={18} />, run: () => actions.sendStep(t.id, null) }] : []),
             { label: t.goalId ? "Delete step" : "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },

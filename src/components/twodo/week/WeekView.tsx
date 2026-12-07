@@ -6,7 +6,7 @@ import { monthKey, monthName } from "@/lib/twodo/dates";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { ChevronIcon, StarIcon, TargetIcon } from "../icons";
+import { ChevronIcon, SinkDoneIcon, StarIcon, TargetIcon } from "../icons";
 import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
 import { WhoFilter, type WhoShown } from "../WhoFilter";
@@ -53,18 +53,31 @@ export function WeekView({ app }: { app: TwoDo }) {
       }
     >
       <div className="flex min-w-0 flex-col gap-5">
-        <div className="flex gap-2 min-[1280px]:hidden" role="tablist" aria-label="Whose list">
-          {(["me", "pa"] as const).map((w) => (
-            <button
-              key={w}
-              role="tab"
-              aria-selected={tab === w}
-              onClick={() => setTab(w)}
-              className="rounded-full border-2 border-line bg-white px-4 py-1.5 text-[14px] font-bold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-white"
-            >
-              {w === "me" ? "You" : people.pa.name} · {of(w).filter((t) => t.done).length}/{of(w).length}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 gap-2 min-[1280px]:hidden" role="tablist" aria-label="Whose list">
+            {(["me", "pa"] as const).map((w) => (
+              <button
+                key={w}
+                role="tab"
+                aria-selected={tab === w}
+                onClick={() => setTab(w)}
+                className="truncate rounded-full border-2 border-line bg-white px-4 py-1.5 text-[14px] font-bold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-white"
+              >
+                {w === "me" ? "You" : people.pa.name} · {of(w).filter((t) => t.done).length}/{of(w).length}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-pressed={app.s.doneLast}
+            aria-label="Move done to-dos to the bottom"
+            title="Move done to-dos to the bottom"
+            onClick={() => app.patch((p) => ({ doneLast: !p.doneLast }))}
+            className="ml-auto flex flex-none items-center gap-1.5 rounded-full border-2 border-line bg-white px-2.5 py-1.5 text-[14px] font-bold hover:border-ink aria-pressed:border-ink aria-pressed:bg-mint sm:px-3"
+          >
+            <SinkDoneIcon size={18} />
+            <span className="max-sm:hidden">Done last</span>
+          </button>
         </div>
 
         <div className="grid gap-4 min-[1280px]:grid-cols-2">
@@ -208,6 +221,8 @@ function Ring({ who, label, list, on, onClick }: { who: Who; label: string; list
 function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Task[]; hidden: boolean }) {
   const name = who === "me" ? "You" : app.people.pa.name;
   const cleared = list.length > 0 && list.every((t) => t.done);
+  // Done ones sink below the rest, each group keeping its own order.
+  const shown = app.s.doneLast ? [...list.filter((t) => !t.done), ...list.filter((t) => t.done)] : list;
   return (
     <div className={`${hidden ? "max-[1279px]:hidden" : ""} flex min-w-0 flex-col gap-2`}>
       <span className="font-hand text-[21px] leading-none font-bold max-[1279px]:hidden">{who === "me" ? "your list" : `${name}'s list`}</span>
@@ -216,7 +231,7 @@ function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Ta
           <StarIcon size={18} /> {who === "me" ? "You cleared your day." : `${name} cleared their day.`}
         </div>
       )}
-      {list.map((t) => (
+      {shown.map((t) => (
         <TaskRow key={t.id} app={app} t={t} />
       ))}
       {list.length === 0 && (

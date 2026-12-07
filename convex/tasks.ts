@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { clean, dropWins, own, requireMember } from "./lib";
-import { skipDay } from "./routines";
+import { renameRoutine, skipDay } from "./routines";
 
 const vDay = v.union(v.string(), v.null());
 
@@ -77,6 +77,23 @@ export const add = mutation({
     const title = clean(args.title);
     if (!title) return;
     await ctx.db.insert("tasks", { boardId: m.boardId, title, day: args.day, week: args.week, done: false, by: m.userId, notes: [] });
+  },
+});
+
+/**
+ * Renames a to-do. A repeating to-do's copy renames the routine too, with its copies from `today` on
+ * that aren't ticked yet, so next week's copies carry the new name; ticked days keep the name they
+ * were done under. An empty title is ignored.
+ */
+export const rename = mutation({
+  args: { id: v.id("tasks"), title: v.string(), today: v.string() },
+  handler: async (ctx, args) => {
+    const m = await requireMember(ctx);
+    const task = await own(ctx, m, "tasks", args.id);
+    const title = clean(args.title);
+    if (!title || title === task.title) return;
+    await ctx.db.patch("tasks", task._id, { title });
+    if (task.routineId) await renameRoutine(ctx, task.routineId, title, args.today);
   },
 });
 
