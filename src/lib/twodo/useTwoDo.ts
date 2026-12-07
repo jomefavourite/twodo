@@ -11,7 +11,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { GOALS_PER_MONTH, emptyReflection, type Board, type Goal, type Owner, type Reflection, type Task, type Who } from "./data";
 import { takeStarter } from "./starter";
 import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
-import { edit, idFor, isLoaded, isTemp, partnerOf, tempId, toBoard } from "./sync";
+import { edit, idFor, isLoaded, isTemp, partnerOf, tempId, toBoard, type Loaded } from "./sync";
 import { GOAL_PATH, goalTabOf, VIEW_PATH, viewOf, type GoalTab } from "./routes";
 import { copy } from "./copy";
 import { repeatPhrase, weekdayIndex } from "./repeat";
@@ -34,6 +34,8 @@ type Ui = {
   selDay: string;
   /** "2026-11": the month open in the goal planner. */
   goalMonth: string;
+  /** Sink checked to-dos to the bottom of each day's list. */
+  doneLast: boolean;
   openNote: string | null;
   noteInput: string;
   burst: number;
@@ -46,7 +48,7 @@ type Ui = {
 const PREFS_KEY = "twodo-prefs";
 /** The local-only board kept its tabs here; they carry over once. */
 const OLD_KEY = "twodo-board-v2";
-const PREFS = ["goalMonth"] as const satisfies readonly (keyof Ui)[];
+const PREFS = ["goalMonth", "doneLast"] as const satisfies readonly (keyof Ui)[];
 
 const EMPTY: Board = { tasks: [], goals: [], years: {}, habits: [], wins: [], reflections: {}, routines: [] };
 
@@ -61,6 +63,7 @@ function initialUi(): Ui {
     viewWeek: mondayOf(today),
     selDay: today,
     goalMonth: monthKey(today),
+    doneLast: false,
     openNote: null,
     noteInput: "",
     burst: 0,
@@ -120,7 +123,10 @@ export function useTwoDo() {
 
   // ---- server state ----
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
-  const data = useQuery(api.boards.get, isAuthenticated ? {} : "skip");
+  // Asked for straight away rather than once sign-in is confirmed: the server takes the saved token
+  // before this query, so the board comes back with the sign-in instead of a round trip after it.
+  // Signed out, it just returns null.
+  const data = useQuery(api.boards.get, {});
   const loaded = isLoaded(data) ? data : null;
   const board = useMemo(() => (loaded ? toBoard(loaded) : EMPTY), [loaded]);
   const { signOut } = useAuthActions();
@@ -234,6 +240,18 @@ export function useTwoDo() {
           { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [] },
         ],
       })),
+    ),
+    renameTask: useMutation(api.tasks.rename).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const title = a.title.trim().slice(0, 300);
+        const routineId = r.tasks.find((t) => t._id === a.id)?.routineId;
+        const renamed = (t: Loaded["tasks"][number]) =>
+          t._id === a.id || (routineId !== undefined && t.routineId === routineId && !t.done && (t.day ?? "") >= a.today);
+        return {
+          tasks: r.tasks.map((t) => (renamed(t) ? { ...t, title } : t)),
+          routines: routineId ? r.routines.map((x) => (x._id === routineId ? { ...x, title } : x)) : r.routines,
+        };
+      }),
     ),
     addNote: useMutation(api.tasks.addNote).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, notes: [...t.notes, { by: r.me.id, text: a.text.trim() }] } : t)) })),
@@ -574,6 +592,13 @@ export function useTwoDo() {
     return true;
   };
 
+  /** Gives a to-do a new title; an empty one is ignored. A repeating to-do's later days follow. */
+  const renameTask = (id: string, title: string) => {
+    const t = board.tasks.find((x) => x.id === id);
+    if (!t || isTemp(id) || !title.trim() || title.trim() === t.title) return;
+    run(m.renameTask({ id: id as Id<"tasks">, title, today }));
+  };
+
   const addNote = (id: string) => {
     const text = ui.noteInput.trim();
     if (!text || isTemp(id)) return;
@@ -802,7 +827,7 @@ export function useTwoDo() {
     },
     actions: {
       signIn, signOut: logOut, unlock, generate, copyKey, showKey, joinPartner,
-      toggle, setDay, assign, remove, addTask, addNote, toggleNote,
+      toggle, setDay, assign, remove, renameTask, addTask, addNote, toggleNote,
       stepWeek, goToday, showWeek, openWeek, openGoalTab,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
       setWord, addBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,

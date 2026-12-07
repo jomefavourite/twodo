@@ -120,6 +120,18 @@ describe("shared board", () => {
     expect(seen.tasks[0].by).toBe(seen.board.members[0].id);
   });
 
+  test("either of you can rename a to-do; an empty name is ignored", async () => {
+    const { ada, tolu, eve } = await pair();
+    await ada.mutation(api.tasks.add, { title: "Morning run", day: today, week });
+    const id = (await load(ada)).tasks[0]._id;
+    await tolu.mutation(api.tasks.rename, { id, title: "  Evening run ", today });
+    expect((await load(ada)).tasks[0].title).toBe("Evening run");
+    await ada.mutation(api.tasks.rename, { id, title: "   ", today });
+    expect((await load(ada)).tasks[0].title).toBe("Evening run");
+    await eve.mutation(api.boards.create, {});
+    await expect(eve.mutation(api.tasks.rename, { id, title: "Mine now", today })).rejects.toThrow(/NOT_FOUND/);
+  });
+
   test("outsiders can't touch the board", async () => {
     const { ada, eve } = await pair();
     await ada.mutation(api.tasks.add, { title: "Private", day: today, week });
@@ -297,6 +309,22 @@ describe("repeating to-dos", () => {
     const view = await load(ada);
     expect(view.routines).toHaveLength(0);
     expect(view.tasks.map((t) => [t.day, t.done])).toEqual([[today, true]]);
+  });
+
+  test("renaming one day's copy renames the routine and its open days from today; ticked ones keep their name", async () => {
+    const { ada } = await board();
+    await ada.mutation(api.routines.add, { title: "Read", days: [0, 1, 2, 3, 4, 5, 6], start: today });
+    let tasks = (await load(ada)).tasks;
+    await ada.mutation(api.tasks.toggle, { id: tasks.find((t) => t.day === today)!._id, today, doneOn: "Thu, Nov 19" });
+    await ada.mutation(api.tasks.rename, { id: tasks.find((t) => t.day === "2026-11-21")!._id, title: "Read 20 pages", today });
+    await ada.mutation(api.routines.fillWeek, { week: nextWeek, today });
+
+    const view = await load(ada);
+    expect(view.routines[0].title).toBe("Read 20 pages");
+    tasks = view.tasks;
+    expect(tasks.find((t) => t.day === today)!.title).toBe("Read");
+    expect(tasks.filter((t) => t.day !== today).every((t) => t.title === "Read 20 pages")).toBe(true);
+    expect(tasks.filter((t) => t.day! > "2026-11-22")).toHaveLength(7);
   });
 
   test("no days is refused, and outsiders can't touch someone's routine", async () => {

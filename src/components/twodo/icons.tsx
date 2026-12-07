@@ -175,6 +175,14 @@ export const TrophyIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Two lines over a check sinking down: "done ones last". */
+export const SinkDoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6h11M4 11h11M4 17l2.5 2.5L11 15" />
+    <path d="M18.5 5v14M15.5 16l3 3 3-3" />
+  </Svg>
+);
+
 export const ArrowUpIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 19V5M6 11l6-6 6 6" />

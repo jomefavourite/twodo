@@ -124,6 +124,16 @@ export const stop = mutation({
   },
 });
 
+/** Gives a routine a new title, and its copies from `today` on that aren't ticked yet. */
+export async function renameRoutine(ctx: MutationCtx, routineId: Id<"routines">, title: string, today: string) {
+  const r = await ctx.db.get("routines", routineId);
+  if (!r) return;
+  await ctx.db.patch("routines", r._id, { title });
+  for (const t of await openCopiesFrom(ctx, r._id, today)) {
+    if (t.title !== title) await ctx.db.patch("tasks", t._id, { title });
+  }
+}
+
 /** Remembers that a routine's copy for `day` was deleted or moved, so it isn't made again. */
 export async function skipDay(ctx: MutationCtx, task: Doc<"tasks">) {
   if (!task.routineId || !task.day) return;

@@ -11,8 +11,12 @@ import { ChunkyTheme } from "./chunky/ChunkyTheme";
 import { BoardSkeleton } from "./BoardSkeleton";
 
 let convex: ConvexReactClient | undefined;
-/** Created on first use in the browser, so importing this module on the server opens no connection. */
-const convexClient = () => (convex ??= new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!));
+/**
+ * Created on first use in the browser, so importing this module on the server opens no connection.
+ * `initialAuthTokenReuse` keeps a saved token the server accepts until it nears expiry, instead of
+ * swapping it straight away for a new one, which signed in twice and ran the board query twice.
+ */
+const convexClient = () => (convex ??= new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { initialAuthTokenReuse: true }));
 
 /** The shared board, kept by the layout so it survives moving between pages. */
 function Board({ children }: { children: ReactNode }) {
