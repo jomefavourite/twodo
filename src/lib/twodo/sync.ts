@@ -3,6 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id, TableNames } from "../../../convex/_generated/dataModel";
 import { emptyReflection, type Board, type Owner, type Who } from "./data";
+import { cachedBoard } from "./boardCache";
 
 export type Raw = NonNullable<FunctionReturnType<typeof api.boards.get>>;
 /** The query result once the person is on a board. */
@@ -64,10 +65,12 @@ export function toBoard(r: Loaded): Board {
 
 /**
  * Applies a change to the cached board straight away, so a tick or a keystroke shows before the
- * server answers. Convex swaps in the real result when the mutation lands.
+ * server answers. Convex swaps in the real result when the mutation lands. Before the live board
+ * has arrived it works on the board saved from last time (boardCache.ts); Convex runs the change
+ * again on the live board when that comes in, so nothing is lost or done twice.
  */
 export function edit(store: OptimisticLocalStore, fn: (r: Loaded) => Partial<Loaded>) {
-  const r = store.getQuery(api.boards.get, {});
+  const r = store.getQuery(api.boards.get, {}) ?? cachedBoard();
   if (!isLoaded(r)) return;
   store.setQuery(api.boards.get, {}, { ...r, ...fn(r) });
 }
