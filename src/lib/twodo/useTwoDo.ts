@@ -11,6 +11,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { GOALS_PER_MONTH, emptyReflection, type Board, type Goal, type Owner, type Reflection, type Task, type Who } from "./data";
 import { takeStarter } from "./starter";
 import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
+import { cachedBoard, clearBoardCache, readBoardCache, writeBoardCache } from "./boardCache";
 import { edit, idFor, isLoaded, isTemp, partnerOf, tempId, toBoard, type Loaded } from "./sync";
 import { GOAL_PATH, goalTabOf, VIEW_PATH, viewOf, type GoalTab } from "./routes";
 import { copy } from "./copy";
@@ -126,8 +127,28 @@ export function useTwoDo() {
   // Asked for straight away rather than once sign-in is confirmed: the server takes the saved token
   // before this query, so the board comes back with the sign-in instead of a round trip after it.
   // Signed out, it just returns null.
-  const data = useQuery(api.boards.get, {});
+  const live = useQuery(api.boards.get, {});
+  // The board saved last time draws straight away while the connection and sign-in finish; the
+  // live one takes over as soon as it arrives (see boardCache.ts).
+  const [cached] = useState(readBoardCache);
+  const waiting = authLoading || (isAuthenticated && live === undefined);
+  // Signing out drops the saved copy (cachedBoard() turns null), so a sign-in on this same page can't show it.
+  const hasCache = !!cached && cachedBoard() !== null;
+  const fromCache = hasCache && waiting && !isLoaded(live);
+  const data = fromCache ? cached : live;
+  // A tap before the live board arrives lays its change over the saved board (see `edit` in
+  // sync.ts), which counts as a result: keep showing the board rather than the loading screen.
+  const early = hasCache && waiting;
   const loaded = isLoaded(data) ? data : null;
+  useEffect(() => {
+    if (isLoaded(live)) {
+      // Saved a moment after it settles, not on every keystroke's optimistic change.
+      const id = setTimeout(() => writeBoardCache(live), 400);
+      return () => clearTimeout(id);
+    }
+    // Signed out, or signed in without a board: nothing to show next time.
+    if (!authLoading && (!isAuthenticated || live !== undefined)) clearBoardCache();
+  }, [live, authLoading, isAuthenticated]);
   const board = useMemo(() => (loaded ? toBoard(loaded) : EMPTY), [loaded]);
   const { signOut } = useAuthActions();
   const { signIn: googleSignIn } = useSignInWithGoogle(api.auth);
@@ -467,6 +488,7 @@ export function useTwoDo() {
   const showKey = () => patch({ screen: "create", copied: false });
 
   const logOut = async () => {
+    clearBoardCache();
     await signOut();
     patch({ screen: "lock", keyInput: "", lockError: "", openNote: null });
   };
@@ -721,7 +743,11 @@ export function useTwoDo() {
 
   // Which screen to show follows from sign-in and the board, not only from what was asked for.
   const screen: Screen =
-    authLoading || (isAuthenticated && data === undefined)
+    early
+      ? ui.screen === "create"
+        ? "create"
+        : "app"
+      : waiting
       ? "loading"
       : !isAuthenticated
         ? "lock"
