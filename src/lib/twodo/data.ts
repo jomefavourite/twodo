@@ -2,7 +2,11 @@ export type Who = "me" | "pa";
 /** Goals and bucket-list items can belong to one of you or to both. */
 export type Owner = Who | "both";
 
-export type Note = { by: Who; text: string };
+/**
+ * A note on a to-do. `index` is its place where it is stored: in the to-do's own notes, or with
+ * `routine`, in its repeating to-do's notes (which carry on to later days).
+ */
+export type Note = { by: Who; text: string; index: number; routine?: boolean };
 
 /**
  * A to-do. `day` is the ISO date it is planned for, or `null` while it sits in a week's list.
@@ -14,9 +18,13 @@ export type Task = {
   day: string | null;
   week: string | null;
   done: boolean;
+  /** Marked as missed: the day went by without it. Never true together with `done`. */
+  missed?: boolean;
   doneOn?: string | null;
   seq?: number;
   by: Who;
+  /** Both of yours: it shows in both lists and either of you can change it. */
+  joint?: boolean;
   notes?: Note[];
   /** Set when this to-do is an action step of a goal. */
   goalId?: string;
@@ -25,7 +33,7 @@ export type Task = {
 };
 
 /** A to-do that comes back on set days of the week; `days` runs 0 (Monday) to 6 (Sunday). */
-export type Routine = { id: string; title: string; by: Who; days: number[]; start: string };
+export type Routine = { id: string; title: string; by: Who; days: number[]; start: string; joint?: boolean };
 
 export type Goal = {
   id: string;
@@ -50,6 +58,9 @@ export type Win = { id: string; date: string; text: string; by: Who; goalId?: st
 export type Reflection = { lessons: string; grateful: string[]; grown: string[]; carry: string };
 
 export const emptyReflection = (): Reflection => ({ lessons: "", grateful: ["", "", "", "", ""], grown: ["", "", "", "", ""], carry: "" });
+
+/** Whether a to-do belongs in `who`'s list: theirs, or joint. */
+export const isFor = (t: Pick<Task, "by" | "joint">, who: Who) => t.by === who || !!t.joint;
 
 /** The most goals a month can hold. The server keeps the same limit (convex/goals.ts). */
 export const GOALS_PER_MONTH = 8;

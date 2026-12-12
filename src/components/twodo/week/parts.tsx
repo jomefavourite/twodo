@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Task, Who } from "@/lib/twodo/data";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import { monthKey } from "@/lib/twodo/dates";
 import { goalNudges, type Nudge, type NudgeAction } from "@/lib/twodo/nudges";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, FlameIcon, NoteIcon, PencilIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
+import { CheckIcon, CloseIcon, FlameIcon, LockIcon, NoteIcon, PencilIcon, PeopleIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
 import { GoalChip } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
 import { NotesPanel } from "../chunky/TaskNotes";
@@ -116,7 +116,7 @@ export function WeekStrip({ app, split }: { app: TwoDo; split?: boolean }) {
     <div className="grid grid-cols-7 gap-1.5">
       {app.days.map((d) => {
         const mine = app.s.tasks.filter((t) => t.day === d.id);
-        const by = (w: Who) => mine.filter((t) => t.by === w);
+        const by = (w: Who) => mine.filter((t) => isFor(t, w));
         return (
           <button
             key={d.id}
@@ -218,23 +218,56 @@ function TitleEdit({ value, onSave, onClose, hint, className = "" }: { value: st
   );
 }
 
-/** A to-do on a day: tick, title, goal and owner, with its actions in a "⋯" menu. */
-export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
+/** Who a to-do is for: the adder's face, or both faces overlapping for a joint one. */
+export function Owners({ app, t, className = "" }: { app: TwoDo; t: Task; className?: string }) {
+  const { people } = app;
+  const cls = (w: Who) => `av !size-7 !text-[12px] ${w === "pa" ? "pa" : ""}`;
+  if (!t.joint) return <Face person={people[t.by]} className={`${cls(t.by)} ${className}`} title={`Added by ${people[t.by].name}`} />;
+  return (
+    <span className={`flex flex-none ${className}`} title={`Joint: you and ${people.pa.name}`}>
+      <Face person={people.me} className={cls("me")} />
+      <Face person={people.pa} className={`${cls("pa")} -ml-2.5`} />
+    </span>
+  );
+}
+
+/** Makes a new to-do joint (for both of you) or just yours. Only offered once your partner has joined. */
+export function JointButton({ app, on, onChange }: { app: TwoDo; on: boolean; onChange: (on: boolean) => void }) {
+  if (app.s.holders < 2) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onChange(!on)}
+      title={on ? `Joint with ${app.people.pa.name}` : "Just yours: tap to make it joint"}
+      aria-label={`Joint to-do with ${app.people.pa.name}`}
+      className="grid min-h-12 w-12 flex-none place-items-center rounded-[14px] border-2 border-ink bg-white hover:bg-butter aria-pressed:bg-ink aria-pressed:text-white"
+    >
+      <PeopleIcon size={20} />
+    </button>
+  );
+}
+
+/** A to-do on a day: drag handle, tick, title, goal and owner, with its actions in a "⋯" menu. */
+export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: ReactNode }) {
   const { actions, people, s } = app;
-  const who = people[t.by];
   const notes = t.notes ?? [];
+  // Your partner's own to-do: you can read it and add notes, nothing else.
+  const locked = !app.canChange(t);
   const open = s.openNote === t.id;
   const routine = app.routineOf(t);
   const [editRepeat, setEditRepeat] = useState(false);
   const [editing, setEditing] = useState(false);
   return (
     <div className="flex flex-col gap-2">
-      <div className={`relative flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
+      <div className={`relative flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : t.missed ? "bg-blush" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
         <Stamp key={s.burst} on={s.justDone === t.id} />
+        {handle}
         <button
-          className="check size-9 flex-none"
+          className={`check size-9 flex-none ${locked ? "cursor-not-allowed opacity-60" : ""}`}
           aria-pressed={t.done}
-          aria-label={`Mark ${t.title} as ${t.done ? "not done" : "done"}`}
+          aria-disabled={locked}
+          aria-label={locked ? `${t.title}: ${t.done ? "done" : t.missed ? "missed" : "not done yet"} (${people.pa.name}'s)` : `Mark ${t.title} as ${t.done ? "not done" : "done"}${t.missed ? " (marked missed)" : ""}`}
           onClick={() => actions.toggle(t.id)}
         >
           <CheckIcon size={18} className="text-ink" />
@@ -249,15 +282,21 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
               className="text-[16px]"
             />
           ) : (
-            <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : ""}`}>{t.title}</span>
+            <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : t.missed ? "text-muted" : ""}`}>{t.title}</span>
           )}
           <span className="flex flex-wrap items-center gap-1.5">
+            {t.missed && (
+              <span className="flex items-center gap-1 rounded-full border-2 border-[#c2410c] bg-white px-2 py-0.5 text-[12px] font-extrabold text-[#c2410c]">
+                <CloseIcon size={11} strokeWidth={3.4} />
+                Missed
+              </span>
+            )}
             {routine && <RepeatChip days={routine.days} />}
             <GoalChip app={app} k={chunkySkin} task={t} />
             {notes.length > 0 && !open && <span className="truncate text-[13px] text-muted">“{notes[notes.length - 1].text}”</span>}
           </span>
         </span>
-        <Face person={who} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} title={`Added by ${who.name}`} />
+        <Owners app={app} t={t} />
         <TaskMenu app={app} t={t} onEdit={() => setEditing(true)} onEditRepeat={() => setEditRepeat(true)} />
       </div>
       {routine && editRepeat && (
@@ -287,27 +326,43 @@ export function TaskRow({ app, t }: { app: TwoDo; t: Task }) {
 }
 
 /**
- * The "⋯" menu on a to-do: edit, notes, back to later, delete. A repeating to-do's copy instead offers to
+ * The "⋯" menu on a to-do: edit, notes, mark as missed (once its day has come), back to later, delete. A repeating to-do's copy instead offers to
  * change how it repeats, skip just this day, or stop repeating (ticked days stay in the archive).
  */
 function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdit: () => void; onEditRepeat: () => void }) {
   const { actions } = app;
+  const locked = !app.canChange(t);
   const count = t.notes?.length ?? 0;
   const notesOpen = app.s.openNote === t.id;
   const routine = app.routineOf(t);
   const notesItem = { label: notesOpen ? "Hide notes" : count ? `Notes (${count})` : "Add a note", icon: <NoteIcon size={18} />, run: () => actions.toggleNote(t.id) };
   const editItem = { label: "Edit", icon: <PencilIcon size={18} />, run: onEdit };
   const skipLabel = t.day === app.today ? "Skip today" : t.day ? `Skip ${DAY_NAMES[weekdayIndex(t.day)]}` : "Skip this one";
+  // A day can only be missed once it has come: today or earlier.
+  const missedItem = t.missed
+    ? [{ label: "Not missed", icon: <UndoIcon size={18} />, run: () => actions.setMissed(t.id, false) }]
+    : t.day && t.day <= app.today
+      ? [{ label: "Mark as missed", icon: <CloseIcon size={18} />, run: () => actions.setMissed(t.id, true) }]
+      : [];
+  // Only the one who added it can make it joint, or just theirs again.
+  const jointItem =
+    t.by === "me" && app.s.holders >= 2
+      ? [{ label: t.joint ? "Make it just mine" : `Make it joint with ${app.people.pa.name}`, icon: <PeopleIcon size={18} />, run: () => actions.setJoint(t.id, !t.joint) }]
+      : [];
   return (
     <MoreMenu
       label={`More for ${t.title}`}
       menuLabel={`Actions for ${t.title}`}
       badge={count}
       items={
-        routine
+        locked
+          ? [notesItem, { label: `${app.people.pa.name}'s to-do`, icon: <LockIcon size={18} />, run: () => actions.say(`Only ${app.people.pa.name} can change this one`), muted: true }]
+          : routine
           ? [
               editItem,
               notesItem,
+              ...missedItem,
+              ...jointItem,
               { label: "Change repeat", icon: <RepeatIcon size={18} />, run: onEditRepeat },
               { label: skipLabel, icon: <UndoIcon size={18} />, run: () => actions.remove(t.id) },
               { label: "Stop repeating", icon: <TrashIcon size={18} />, run: () => actions.stopRoutine(routine.id), danger: true },
@@ -315,6 +370,8 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
           : [
               editItem,
               notesItem,
+              ...missedItem,
+              ...jointItem,
               { label: "Move to later this week", icon: <UndoIcon size={18} />, run: () => actions.setDay(t.id, null) },
               { label: "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
             ]
@@ -324,17 +381,19 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
 }
 
 /** An unplanned to-do: one tap for today, a day picker, and a "⋯" menu to edit or delete it. */
-export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
+export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: ReactNode }) {
   const [pick, setPick] = useState(false);
   const [editing, setEditing] = useState(false);
-  const { actions, people } = app;
+  const { actions } = app;
   const todayInWeek = app.days.some((d) => d.isToday);
+  const locked = !app.canChange(t);
   return (
     // A container, so the row lays itself out by its own width: title and buttons on one line when
     // there's room, buttons under the title when it's narrow. Either way the row is centered top to bottom.
     <div className="@container flex flex-col gap-2 rounded-[16px] border-[2.5px] border-ink bg-white px-3 py-2.5">
       <div className="flex items-center gap-2.5">
-        <Face person={people[t.by]} className={`av !size-7 !text-[12px] ${t.by === "pa" ? "pa" : ""}`} />
+        {handle}
+        <Owners app={app} t={t} />
         <div className="flex min-w-0 flex-1 flex-col gap-2 @xs:flex-row @xs:items-center @xs:gap-3">
           <span className="flex min-w-0 flex-col gap-0.5 @xs:flex-1">
             {editing ? (
@@ -344,7 +403,7 @@ export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
             )}
             <GoalChip app={app} k={chunkySkin} task={t} />
           </span>
-          <span className="flex flex-none flex-wrap items-center gap-1.5">
+          {!locked && <span className="flex flex-none flex-wrap items-center gap-1.5">
             {todayInWeek && !pick && (
               <button type="button" onClick={() => actions.assign(t.id, app.today)} className="rounded-full border-2 border-ink bg-sun px-3 py-1 text-[13px] font-bold hover:bg-coral hover:text-white">
                 Today
@@ -358,19 +417,22 @@ export function LaterRow({ app, t }: { app: TwoDo; t: Task }) {
             >
               {pick ? "Cancel" : "Pick day"}
             </button>
-          </span>
+          </span>}
         </div>
-        <MoreMenu
+        {!locked && <MoreMenu
           label={`More for ${t.title}`}
           menuLabel={`Actions for ${t.title}`}
           triggerClassName="icon-btn -mr-1 size-8 text-[18px] font-bold"
           items={[
             { label: "Edit", icon: <PencilIcon size={18} />, run: () => setEditing(true) },
+            ...(t.by === "me" && app.s.holders >= 2
+              ? [{ label: t.joint ? "Make it just mine" : `Make it joint with ${app.people.pa.name}`, icon: <PeopleIcon size={18} />, run: () => actions.setJoint(t.id, !t.joint) }]
+              : []),
             // A goal step can go back to its goal, off the week, without being deleted.
             ...(t.goalId ? [{ label: "Back to the goal", icon: <UndoIcon size={18} />, run: () => actions.sendStep(t.id, null) }] : []),
             { label: t.goalId ? "Delete step" : "Delete", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
           ]}
-        />
+        />}
       </div>
       {pick && (
         <div className="grid grid-cols-7 gap-1">
@@ -404,6 +466,7 @@ export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | 
   const [v, setV] = useState("");
   // A repeat picked by hand; `undefined` means none picked, so one spotted in the text applies.
   const [picked, setPicked] = useState<number[] | null | undefined>(undefined);
+  const [joint, setJoint] = useState(false);
   const spotted = day && picked === undefined ? parseRepeat(v) : null;
   const repeat = picked === undefined ? (spotted?.days ?? null) : picked;
 
@@ -413,8 +476,8 @@ export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | 
   };
   const add = () => {
     if (day && repeat) {
-      if (app.actions.addRoutine(spotted ? spotted.title : v, repeat, day)) reset();
-    } else if (app.actions.addTask(v, day)) reset();
+      if (app.actions.addRoutine(spotted ? spotted.title : v, repeat, day, joint)) reset();
+    } else if (app.actions.addTask(v, day, joint)) reset();
   };
 
   return (
@@ -428,6 +491,7 @@ export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | 
         onKeyDown={(e) => e.key === "Enter" && add()}
         placeholder={placeholder}
       />
+      <JointButton app={app} on={joint} onChange={setJoint} />
       {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={!!spotted} />}
       <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={repeat ? `${placeholder}, repeating` : placeholder}>
         <PlusIcon size={22} />

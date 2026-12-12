@@ -55,3 +55,27 @@ export async function dropWins(ctx: MutationCtx, boardId: Id<"boards">, match: {
     }
   }
 }
+
+/**
+ * Whether the caller may change a to-do (tick it, mark it missed, edit, move, reorder or delete it):
+ * it is theirs, it is joint, or it is a step of a goal you share. Anyone on the board can add notes.
+ */
+export async function canChange(ctx: QueryCtx | MutationCtx, m: Member, task: Doc<"tasks">) {
+  if (task.by === m.userId || task.joint) return true;
+  if (!task.goalId) return false;
+  return (await ctx.db.get("goals", task.goalId))?.by === "both";
+}
+
+/** Loads a to-do on the caller's board that they may change; throws NOT_YOURS for a partner's own. */
+export async function changeable(ctx: MutationCtx, m: Member, id: Id<"tasks">) {
+  const task = await own(ctx, m, "tasks", id);
+  if (!(await canChange(ctx, m, task))) throw new ConvexError("NOT_YOURS");
+  return task;
+}
+
+/** Loads a routine the caller may change: their own, or a joint one. */
+export async function changeableRoutine(ctx: MutationCtx, m: Member, id: Id<"routines">) {
+  const r = await own(ctx, m, "routines", id);
+  if (r.by !== m.userId && !r.joint) throw new ConvexError("NOT_YOURS");
+  return r;
+}

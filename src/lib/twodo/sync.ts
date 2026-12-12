@@ -30,17 +30,28 @@ export function toBoard(r: Loaded): Board {
     reflections[x.year] = { ...emptyReflection(), lessons: x.lessons, grateful: x.grateful, grown: x.grown, carry: x.carry };
   }
 
+  const routineNotes = new Map<string, NonNullable<Loaded["routines"][number]["notes"]>>(r.routines.map((x) => [x._id, x.notes ?? []]));
+
   return {
-    tasks: r.tasks.map((t) => ({
+    // Lists dragged into order keep it; to-dos added or moved in since follow, by when (see schema.ts).
+    tasks: [...r.tasks].sort((a, b) => (a.order ?? a._creationTime) - (b.order ?? b._creationTime)).map((t) => ({
       id: t._id,
       title: t.title,
       day: t.day,
       week: t.week,
       done: t.done,
+      missed: t.missed,
       doneOn: t.doneOn,
       seq: t.seq,
       by: who(t.by),
-      notes: t.notes.map((n) => ({ by: who(n.by), text: n.text })),
+      joint: t.joint,
+      notes: [
+        ...t.notes.map((n, index) => ({ by: who(n.by), text: n.text, index })),
+        // A repeating to-do's notes show from the day they were written on.
+        ...(t.routineId && t.day ? (routineNotes.get(t.routineId) ?? []) : []).flatMap((n, index) =>
+          n.day <= t.day! ? [{ by: who(n.by), text: n.text, index, routine: true }] : [],
+        ),
+      ],
       goalId: t.goalId,
       routineId: t.routineId,
     })),
@@ -59,7 +70,7 @@ export function toBoard(r: Loaded): Board {
     habits: r.habits.map((h) => ({ month: h.month, by: who(h.by), title: h.title, days: h.days })),
     wins: r.wins.map((w) => ({ id: w._id, date: w.date, text: w.text, by: who(w.by), goalId: w.goalId, bucketId: w.bucketId })),
     reflections,
-    routines: r.routines.map((x) => ({ id: x._id, title: x.title, by: who(x.by), days: x.days, start: x.start })),
+    routines: r.routines.map((x) => ({ id: x._id, title: x.title, by: who(x.by), days: x.days, start: x.start, joint: x.joint })),
   };
 }
 

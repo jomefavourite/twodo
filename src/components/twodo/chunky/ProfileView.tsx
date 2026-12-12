@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { addDays, iso, mondayOf } from "@/lib/twodo/dates";
-import type { Task, Who } from "@/lib/twodo/data";
+import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { CameraIcon, FlameIcon, KeyIcon, LockIcon, PencilIcon, StarIcon, TrashIcon, TrophyIcon } from "../icons";
 import { Face } from "../Face";
 import { MoreMenu } from "../MoreMenu";
 import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { RoutinesManager } from "../week/Routines";
+import { NotificationSettings } from "./NotificationSettings";
 
 /** The day a to-do was ticked, from the moment it was done (or its planned day for older ones). */
 const doneDay = (t: Task) => (t.seq ? iso(new Date(t.seq)) : t.day);
@@ -22,7 +23,7 @@ export function ProfileView({ app }: { app: TwoDo }) {
   const sky = useSky();
   const monday = mondayOf(app.today);
   const sunday = addDays(monday, 6);
-  const doneBy = (w: Who) => archive.filter((t) => t.by === w);
+  const doneBy = (w: Who) => archive.filter((t) => isFor(t, w));
   const thisWeek = (w: Who) => doneBy(w).filter((t) => {
     const d = doneDay(t);
     return !!d && d >= monday && d <= sunday;
@@ -79,6 +80,8 @@ export function ProfileView({ app }: { app: TwoDo }) {
           </p>
         )}
       </section>
+
+      {joined && <NotificationSettings app={app} />}
 
       <RoutinesManager app={app} />
     </SkyPage>

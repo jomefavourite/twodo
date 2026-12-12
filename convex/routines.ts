@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { clean, own, requireMember } from "./lib";
+import { changeableRoutine, clean, requireMember } from "./lib";
+import { notifyPartner } from "./push";
 
 /*
  * Repeating to-dos. A routine says what and on which days of the week; each day gets its own copy,
@@ -50,12 +51,13 @@ async function fill(ctx: MutationCtx, routine: Doc<"routines">, week: string) {
       by: routine.by,
       notes: [],
       routineId: routine._id,
+      ...(routine.joint ? { joint: true } : {}),
     });
   }
 }
 
 /** The routine's copies from `from` on that aren't ticked yet. */
-async function openCopiesFrom(ctx: MutationCtx, routineId: Id<"routines">, from: string) {
+export async function openCopiesFrom(ctx: MutationCtx, routineId: Id<"routines">, from: string) {
   const copies = await ctx.db
     .query("tasks")
     .withIndex("by_routine_day", (q) => q.eq("routineId", routineId).gte("day", from))
@@ -63,9 +65,9 @@ async function openCopiesFrom(ctx: MutationCtx, routineId: Id<"routines">, from:
   return copies.filter((t) => !t.done);
 }
 
-/** Starts a repeating to-do for the caller, from `start`, and makes its copies for that week. */
+/** Starts a repeating to-do for the caller (`joint`: for both of you), from `start`, and makes its copies for that week. */
 export const add = mutation({
-  args: { title: v.string(), days: vDays, start: v.string() },
+  args: { title: v.string(), days: vDays, start: v.string(), joint: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
     const title = clean(args.title);
@@ -77,9 +79,11 @@ export const add = mutation({
       days: cleanDays(args.days),
       start: args.start,
       skipped: [],
+      ...(args.joint ? { joint: true } : {}),
     });
     const routine = (await ctx.db.get("routines", id))!;
     await fill(ctx, routine, mondayOf(args.start));
+    await notifyPartner(ctx, m, "added", `${title} (repeats)`, args.joint);
     return id;
   },
 });
@@ -103,7 +107,7 @@ export const setDays = mutation({
   args: { id: v.id("routines"), days: vDays, today: v.string() },
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
-    const r = await own(ctx, m, "routines", args.id);
+    const r = await changeableRoutine(ctx, m, args.id);
     const days = cleanDays(args.days);
     await ctx.db.patch("routines", r._id, { days });
     for (const t of await openCopiesFrom(ctx, r._id, args.today)) {
@@ -113,13 +117,24 @@ export const setDays = mutation({
   },
 });
 
-/** Stops a routine: its open copies from today on go; the ones already ticked stay in the archive. */
+/**
+ * Stops a routine: its open copies from today on go; the ones already ticked stay in the archive.
+ * Its notes stop carrying forward: each copy that stays keeps the ones written up to its day.
+ */
 export const stop = mutation({
   args: { id: v.id("routines"), today: v.string() },
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
-    const r = await own(ctx, m, "routines", args.id);
+    const r = await changeableRoutine(ctx, m, args.id);
     for (const t of await openCopiesFrom(ctx, r._id, args.today)) await ctx.db.delete("tasks", t._id);
+    const notes = r.notes ?? [];
+    if (notes.length) {
+      const kept = await ctx.db.query("tasks").withIndex("by_routine_day", (q) => q.eq("routineId", r._id)).collect();
+      for (const t of kept) {
+        const carried = notes.filter((n) => t.day && n.day <= t.day).map(({ by, text }) => ({ by, text }));
+        if (carried.length) await ctx.db.patch("tasks", t._id, { notes: [...t.notes, ...carried] });
+      }
+    }
     await ctx.db.delete("routines", r._id);
   },
 });

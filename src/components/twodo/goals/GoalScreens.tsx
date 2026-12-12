@@ -859,6 +859,8 @@ function Meta({ k, label, id, wide, children }: { k: Skin; label: string; id: st
  */
 function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
   const { actions } = app;
+  // A step of your partner's own goal: you can follow it, not change it.
+  const locked = !app.canChange(t);
   const planned = t.day ? dayDate(t.day) : t.week ? `Week of ${weekLabel(t.week)}` : null;
   const openPlan = () => (t.day ? actions.openWeek(mondayOf(t.day), t.day) : t.week && actions.openWeek(t.week));
 
@@ -880,10 +882,11 @@ function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
             className="flex items-center gap-1 rounded-full bg-butter py-0.5 pr-1.5 pl-2.5 text-[13px] font-extrabold text-ink hover:bg-sun"
           >
             {planned}
+            {t.missed && " · missed"}
             <ChevronIcon size={14} strokeWidth={3} />
           </button>
         ) : (
-          !t.done && (
+          !t.done && !locked && (
             <span className="relative flex items-center">
               <label htmlFor={`${k.id}-sw-${t.id}`} className="sr-only">Put {t.title} on a week</label>
               <select
@@ -905,7 +908,7 @@ function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
           )
         )}
       </div>
-      <MoreMenu
+      {!locked && <MoreMenu
         label={`More for ${t.title}`}
         menuLabel={`Actions for ${t.title}`}
         items={[
@@ -914,7 +917,7 @@ function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
             : []),
           { label: "Delete step", icon: <TrashIcon size={18} />, run: () => actions.remove(t.id), danger: true },
         ]}
-      />
+      />}
     </div>
   );
 }
