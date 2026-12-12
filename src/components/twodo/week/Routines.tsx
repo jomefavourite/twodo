@@ -8,6 +8,7 @@ import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { CheckIcon, PlusIcon, RepeatIcon, TrashIcon } from "../icons";
 import { MoreMenu } from "../MoreMenu";
 import { RepeatButton } from "./Repeat";
+import { JointButton } from "./parts";
 import { Face } from "../Face";
 
 /**
@@ -17,8 +18,9 @@ import { Face } from "../Face";
  */
 export function RoutinesManager({ app }: { app: TwoDo }) {
   const { routines, people } = app;
-  const mine = routines.filter((r) => r.by === "me");
-  const theirs = routines.filter((r) => r.by === "pa");
+  const mine = routines.filter((r) => r.by === "me" && !r.joint);
+  const joint = routines.filter((r) => r.joint);
+  const theirs = routines.filter((r) => r.by === "pa" && !r.joint);
 
   return (
     <section aria-labelledby="routines-h" className="flex flex-col gap-4">
@@ -39,6 +41,7 @@ export function RoutinesManager({ app }: { app: TwoDo }) {
       ) : (
         <div className="flex flex-col gap-5">
           {mine.length > 0 && <Group app={app} title="Yours" list={mine} />}
+          {joint.length > 0 && <Group app={app} title={`Joint with ${people.pa.name}`} list={joint} />}
           {theirs.length > 0 && <Group app={app} title={`${people.pa.name}'s`} list={theirs} />}
         </div>
       )}
@@ -66,6 +69,8 @@ function RoutineRow({ app, r }: { app: TwoDo; r: Routine }) {
     ? app.s.tasks.find((t) => t.routineId === r.id && t.day === app.today)
     : undefined;
   const owner: Who = r.by;
+  // Your partner's own: shown so you can see it, but only they can change it.
+  const locked = owner === "pa" && !r.joint;
 
   const toggle = (d: number) => {
     const next = r.days.includes(d) ? r.days.filter((x) => x !== d) : sortDays([...r.days, d]);
@@ -94,9 +99,11 @@ function RoutineRow({ app, r }: { app: TwoDo; r: Routine }) {
           </span>
         </div>
         {owner === "pa" && <Face person={people.pa} className="av pa !size-7 !text-[12px] sm:hidden" />}
-        <span className="sm:hidden">
-          <RoutineMenu app={app} r={r} />
-        </span>
+        {!locked && (
+          <span className="sm:hidden">
+            <RoutineMenu app={app} r={r} />
+          </span>
+        )}
       </div>
 
       <div className="flex w-full items-center gap-1.5 sm:w-auto">
@@ -110,7 +117,8 @@ function RoutineRow({ app, r }: { app: TwoDo; r: Routine }) {
               aria-label={`${DAY_NAMES[d]}${r.days.includes(d) ? ", on" : ", off"}`}
               title={DAY_NAMES[d]}
               onClick={() => toggle(d)}
-              className="grid size-8 place-items-center rounded-full border-2 border-line bg-white text-[12px] font-extrabold text-muted hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
+              disabled={locked}
+              className="grid size-8 disabled:cursor-not-allowed disabled:opacity-70 place-items-center rounded-full border-2 border-line bg-white text-[12px] font-extrabold text-muted hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
             >
               {letter}
             </button>
@@ -118,9 +126,11 @@ function RoutineRow({ app, r }: { app: TwoDo; r: Routine }) {
         </div>
       </div>
       {owner === "pa" && <Face person={people.pa} className="av pa !size-7 !text-[12px] max-sm:hidden" />}
-      <span className="max-sm:hidden">
-        <RoutineMenu app={app} r={r} />
-      </span>
+      {!locked && (
+        <span className="max-sm:hidden">
+          <RoutineMenu app={app} r={r} />
+        </span>
+      )}
     </li>
   );
 }
@@ -146,11 +156,12 @@ function RoutineMenu({ app, r }: { app: TwoDo; r: Routine }) {
 function NewRoutine({ app }: { app: TwoDo }) {
   const [v, setV] = useState("");
   const [picked, setPicked] = useState<number[] | null | undefined>(undefined);
+  const [joint, setJoint] = useState(false);
   const spotted = picked === undefined ? parseRepeat(v) : null;
   const days = picked === undefined ? (spotted?.days ?? EVERY_DAY) : (picked ?? EVERY_DAY);
 
   const add = () => {
-    if (app.actions.addRoutine(spotted ? spotted.title : v, days, app.today)) {
+    if (app.actions.addRoutine(spotted ? spotted.title : v, days, app.today, joint)) {
       setV("");
       setPicked(undefined);
     }
@@ -168,7 +179,8 @@ function NewRoutine({ app }: { app: TwoDo }) {
         onKeyDown={(e) => e.key === "Enter" && add()}
         placeholder="Something to repeat, like “Read”"
       />
-      <span className="max-sm:ml-auto">
+      <span className="flex gap-2 max-sm:ml-auto">
+        <JointButton app={app} on={joint} onChange={setJoint} />
         <RepeatButton day={app.today} value={days} onChange={(d) => setPicked(d ?? EVERY_DAY)} auto={!!spotted} />
       </span>
       <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={`Add, repeating ${repeatLabel(days).toLowerCase()}`}>

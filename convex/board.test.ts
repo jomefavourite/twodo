@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
@@ -120,11 +120,11 @@ describe("shared board", () => {
     expect(seen.tasks[0].by).toBe(seen.board.members[0].id);
   });
 
-  test("either of you can rename a to-do; an empty name is ignored", async () => {
-    const { ada, tolu, eve } = await pair();
+  test("you can rename your own to-do; an empty name is ignored", async () => {
+    const { ada, eve } = await pair();
     await ada.mutation(api.tasks.add, { title: "Morning run", day: today, week });
     const id = (await load(ada)).tasks[0]._id;
-    await tolu.mutation(api.tasks.rename, { id, title: "  Evening run ", today });
+    await ada.mutation(api.tasks.rename, { id, title: "  Evening run ", today });
     expect((await load(ada)).tasks[0].title).toBe("Evening run");
     await ada.mutation(api.tasks.rename, { id, title: "   ", today });
     expect((await load(ada)).tasks[0].title).toBe("Evening run");
@@ -144,7 +144,8 @@ describe("shared board", () => {
 
   test("ticking the last step finishes the goal and logs a win; unticking takes it back", async () => {
     const { ada, tolu } = await pair();
-    await ada.mutation(api.goals.add, { month: "2026-11", title: "Write 2 articles", by: "me" });
+    // A goal for both, so either of you can tick its steps.
+    await ada.mutation(api.goals.add, { month: "2026-11", title: "Write 2 articles", by: "both" });
     let view = await load(ada);
     const goalId = view.goals[0]._id;
     await ada.mutation(api.goals.addStep, { goalId, title: "Article 1" });
@@ -166,6 +167,110 @@ describe("shared board", () => {
     view = await load(ada);
     expect(view.goals[0].doneOn).toBeNull();
     expect(view.wins).toHaveLength(0);
+  });
+
+  test("marking a to-do missed unticks it and reopens its goal; ticking or moving it clears missed", async () => {
+    const { ada } = await pair();
+    await ada.mutation(api.goals.add, { month: "2026-11", title: "Run", by: "me" });
+    const goalId = (await load(ada)).goals[0]._id;
+    await ada.mutation(api.goals.addStep, { goalId, title: "Run 5k" });
+    const id = (await load(ada)).tasks[0]._id;
+    await ada.mutation(api.tasks.setDay, { id, day: today, week });
+    await ada.mutation(api.tasks.toggle, { id, today, doneOn: "Thu, Nov 19" });
+    expect((await load(ada)).goals[0].doneOn).toBe(today);
+
+    await ada.mutation(api.tasks.setMissed, { id, missed: true });
+    let view = await load(ada);
+    expect(view.tasks[0]).toMatchObject({ missed: true, done: false, doneOn: null });
+    expect(view.goals[0].doneOn).toBeNull();
+    expect(view.wins).toHaveLength(0);
+
+    await ada.mutation(api.tasks.setMissed, { id, missed: false });
+    expect((await load(ada)).tasks[0].missed).toBeUndefined();
+
+    await ada.mutation(api.tasks.setMissed, { id, missed: true });
+    await ada.mutation(api.tasks.toggle, { id, today, doneOn: "Thu, Nov 19" });
+    view = await load(ada);
+    expect(view.tasks[0]).toMatchObject({ done: true });
+    expect(view.tasks[0].missed).toBeUndefined();
+
+    await ada.mutation(api.tasks.setMissed, { id, missed: true });
+    await ada.mutation(api.tasks.setDay, { id, day: "2026-11-20", week });
+    expect((await load(ada)).tasks[0].missed).toBeUndefined();
+  });
+
+  test("a day's to-dos keep the order they were dragged into; moving one to another day sends it to the end", async () => {
+    const { ada, eve } = await pair();
+    for (const title of ["A", "B", "C"]) await ada.mutation(api.tasks.add, { title, day: today, week });
+    const [a, b, c] = (await load(ada)).tasks.map((x) => x._id);
+    await ada.mutation(api.tasks.reorder, { ids: [c, a, b] });
+    const sorted = (ts: { title: string; order?: number; _creationTime: number }[]) =>
+      [...ts].sort((x, y) => (x.order ?? x._creationTime) - (y.order ?? y._creationTime)).map((x) => x.title);
+    expect(sorted((await load(ada)).tasks)).toEqual(["C", "A", "B"]);
+
+    // A new one goes to the end; one moved away and back loses its place.
+    await ada.mutation(api.tasks.add, { title: "D", day: today, week });
+    await new Promise((r) => setTimeout(r, 5)); // so the move isn't in the same millisecond as D
+    await ada.mutation(api.tasks.setDay, { id: c, day: "2026-11-20", week });
+    await ada.mutation(api.tasks.setDay, { id: c, day: today, week });
+    expect(sorted((await load(ada)).tasks)).toEqual(["A", "B", "D", "C"]);
+
+    await eve.mutation(api.boards.create, {});
+    await expect(eve.mutation(api.tasks.reorder, { ids: [a] })).rejects.toThrow(/NOT_FOUND/);
+  });
+
+  test("your partner's own to-do is read-only to you, apart from notes", async () => {
+    const { ada, tolu } = await pair();
+    await ada.mutation(api.tasks.add, { title: "Ada's run", day: today, week });
+    await tolu.mutation(api.tasks.add, { title: "Tolu's swim", day: today, week });
+    const [mine, theirs] = (await load(ada)).tasks.map((x) => x._id);
+    const tries = [
+      () => tolu.mutation(api.tasks.toggle, { id: mine, today, doneOn: "Thu, Nov 19" }),
+      () => tolu.mutation(api.tasks.setMissed, { id: mine, missed: true }),
+      () => tolu.mutation(api.tasks.rename, { id: mine, title: "Mine now", today }),
+      () => tolu.mutation(api.tasks.setDay, { id: mine, day: null, week }),
+      () => tolu.mutation(api.tasks.remove, { id: mine }),
+      () => tolu.mutation(api.tasks.reorder, { ids: [theirs, mine] }),
+      () => tolu.mutation(api.tasks.setJoint, { id: mine, joint: true, today }),
+    ];
+    for (const t of tries) await expect(t()).rejects.toThrow(/NOT_YOURS/);
+    // Notes are for both of you.
+    await tolu.mutation(api.tasks.addNote, { id: mine, text: "Go Ada!" });
+    expect((await load(ada)).tasks[0]).toMatchObject({ title: "Ada's run", done: false, notes: [{ text: "Go Ada!" }] });
+  });
+
+  test("a joint to-do can be changed by either of you; only the adder can make it theirs again", async () => {
+    const { ada, tolu } = await pair();
+    await ada.mutation(api.tasks.add, { title: "Date night", day: today, week, joint: true });
+    await ada.mutation(api.tasks.add, { title: "Groceries", day: today, week });
+    const [date, groceries] = (await load(ada)).tasks.map((x) => x._id);
+    await tolu.mutation(api.tasks.toggle, { id: date, today, doneOn: "Thu, Nov 19" });
+    await tolu.mutation(api.tasks.rename, { id: date, title: "Dinner out", today });
+    expect((await load(ada)).tasks[0]).toMatchObject({ title: "Dinner out", done: true, joint: true });
+
+    await ada.mutation(api.tasks.setJoint, { id: groceries, joint: true, today });
+    await tolu.mutation(api.tasks.setMissed, { id: groceries, missed: true });
+    await expect(tolu.mutation(api.tasks.setJoint, { id: groceries, joint: false, today })).rejects.toThrow(/NOT_YOURS/);
+    await ada.mutation(api.tasks.setJoint, { id: groceries, joint: false, today });
+    await expect(tolu.mutation(api.tasks.remove, { id: groceries })).rejects.toThrow(/NOT_YOURS/);
+  });
+
+  test("you can delete your own notes but not your partner's", async () => {
+    const { ada, tolu } = await pair();
+    await ada.mutation(api.tasks.add, { title: "Groceries", day: today, week });
+    const id = (await load(ada)).tasks[0]._id;
+    await ada.mutation(api.tasks.addNote, { id, text: "Milk" });
+    await tolu.mutation(api.tasks.addNote, { id, text: "Eggs" });
+    await ada.mutation(api.tasks.addNote, { id, text: "Bread" });
+
+    // Tolu's note stays; a stale index (text doesn't match) does nothing.
+    await ada.mutation(api.tasks.removeNote, { id, index: 1, text: "Eggs" });
+    await ada.mutation(api.tasks.removeNote, { id, index: 0, text: "Bread" });
+    expect((await load(ada)).tasks[0].notes.map((n) => n.text)).toEqual(["Milk", "Eggs", "Bread"]);
+
+    await ada.mutation(api.tasks.removeNote, { id, index: 0, text: "Milk" });
+    await tolu.mutation(api.tasks.removeNote, { id, index: 0, text: "Eggs" });
+    expect((await load(tolu)).tasks[0].notes.map((n) => n.text)).toEqual(["Bread"]);
   });
 
   test("a month holds eight goals, and moving swaps priorities", async () => {
@@ -327,6 +432,37 @@ describe("repeating to-dos", () => {
     expect(tasks.filter((t) => t.day! > "2026-11-22")).toHaveLength(7);
   });
 
+  test("a note on one day of a repeating to-do shows on that day and later ones, and stays when it stops", async () => {
+    const { ada, tolu } = await board();
+    await ada.mutation(api.routines.add, { title: "Read", days: [0, 1, 2, 3, 4, 5, 6], start: today });
+    let view = await load(ada);
+    const copy = (day: string) => view.tasks.find((t) => t.day === day)!;
+    await tolu.mutation(api.tasks.addNote, { id: copy("2026-11-20")._id, text: "Chapter 3 next" });
+    view = await load(ada);
+    expect(view.routines[0].notes?.map((n) => [n.text, n.day])).toEqual([["Chapter 3 next", "2026-11-20"]]);
+    // The partner can't change how it repeats.
+    await expect(tolu.mutation(api.routines.stop, { id: view.routines[0]._id, today })).rejects.toThrow(/NOT_YOURS/);
+
+    // Tick Friday, then stop from Saturday: Thursday (before the note) and Friday stay; Friday keeps the note.
+    await ada.mutation(api.tasks.toggle, { id: copy("2026-11-20")._id, today, doneOn: "Fri, Nov 20" });
+    await ada.mutation(api.routines.stop, { id: view.routines[0]._id, today: "2026-11-21" });
+    view = await load(ada);
+    expect(view.tasks.map((t) => [t.day, t.notes.map((n) => n.text)])).toEqual([
+      ["2026-11-19", []],
+      ["2026-11-20", ["Chapter 3 next"]],
+    ]);
+  });
+
+  test("a joint repeating to-do makes joint copies either of you can change", async () => {
+    const { ada, tolu } = await board();
+    await ada.mutation(api.routines.add, { title: "Walk together", days: [3, 4], start: today, joint: true });
+    const view = await load(tolu);
+    expect(view.tasks.every((t) => t.joint)).toBe(true);
+    await tolu.mutation(api.tasks.toggle, { id: view.tasks[0]._id, today, doneOn: "Thu, Nov 19" });
+    await tolu.mutation(api.routines.setDays, { id: view.routines[0]._id, days: [3], today });
+    expect((await load(ada)).routines[0].days).toEqual([3]);
+  });
+
   test("no days is refused, and outsiders can't touch someone's routine", async () => {
     const { ada, eve } = await board();
     await expect(ada.mutation(api.routines.add, { title: "Nothing", days: [], start: today })).rejects.toThrow(/NO_DAYS/);
@@ -377,5 +513,60 @@ describe("profile", () => {
     await ada.mutation(api.profile.removePhoto, {});
     expect((await load(ada)).me.photo).toBe("");
     expect(await exists(second)).toBe(false);
+  });
+});
+
+describe("push notifications", () => {
+  async function pair() {
+    const s = await setup();
+    const key = await s.ada.mutation(api.boards.create, {});
+    await s.tolu.mutation(api.boards.join, { key });
+    return s;
+  }
+  const sub = { endpoint: "https://push.example/abc", p256dh: "p", auth: "a" };
+
+  test("a device subscribes and unsubscribes; turning a kind off means no devices for it", async () => {
+    const { t, tolu, eve } = await pair();
+    await tolu.mutation(api.push.subscribe, sub);
+    const settings = await tolu.query(api.push.settings, {});
+    expect(settings).toMatchObject({ notify: { added: true, done: true }, endpoints: [sub.endpoint] });
+    const toluId = (await load(tolu)).me.id;
+    expect(await t.query(internal.push.targets, { userId: toluId, kind: "done" })).toHaveLength(1);
+
+    await tolu.mutation(api.push.setNotify, { kind: "done", on: false });
+    expect(await t.query(internal.push.targets, { userId: toluId, kind: "done" })).toHaveLength(0);
+    expect(await t.query(internal.push.targets, { userId: toluId, kind: "added" })).toHaveLength(1);
+
+    // Someone else can't take another's device off.
+    await eve.mutation(api.push.unsubscribe, { endpoint: sub.endpoint });
+    expect((await tolu.query(api.push.settings, {}))?.endpoints).toEqual([sub.endpoint]);
+    await tolu.mutation(api.push.unsubscribe, { endpoint: sub.endpoint });
+    expect((await tolu.query(api.push.settings, {}))?.endpoints).toEqual([]);
+  });
+
+  test("adding and finishing a to-do schedules a push to the partner, once keys are set", async () => {
+    const { t, ada, tolu } = await pair();
+    const scheduled = () => t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    await ada.mutation(api.tasks.add, { title: "Before setup", day: today, week });
+    expect(await scheduled()).toHaveLength(0);
+
+    vi.useFakeTimers();
+    vi.stubEnv("VAPID_PRIVATE_KEY", "test");
+    try {
+      await ada.mutation(api.tasks.add, { title: "Run", day: today, week, joint: true });
+      const id = (await load(ada)).tasks[1]._id;
+      await tolu.mutation(api.tasks.toggle, { id, today, doneOn: "Thu, Nov 19" });
+      // Unticking sends nothing.
+      await tolu.mutation(api.tasks.toggle, { id, today, doneOn: "Thu, Nov 19" });
+      const jobs = (await scheduled()).map((j) => j.args[0] as { to: string; title: string; body: string });
+      const [adaId, toluId] = (await load(ada)).board.members.map((x) => x.id);
+      expect(jobs).toEqual([
+        { to: toluId, kind: "added", title: "Ada added a joint to-do", body: "Run" },
+        { to: adaId, kind: "done", title: "Tolu finished a joint to-do", body: "✓ Run" },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
   });
 });

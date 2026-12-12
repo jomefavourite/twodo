@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { Task, Who } from "@/lib/twodo/data";
+import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import { monthKey, monthName } from "@/lib/twodo/dates";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
@@ -9,6 +9,7 @@ import { chunkySkin } from "../chunky/goalSkin";
 import { ChevronIcon, SinkDoneIcon, StarIcon, TargetIcon } from "../icons";
 import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
+import { SortableList } from "./Sortable";
 import { WhoFilter, type WhoShown } from "../WhoFilter";
 
 /**
@@ -21,7 +22,7 @@ export function WeekView({ app }: { app: TwoDo }) {
   const { sel, dayTasks, people } = app;
   const [tab, setTab] = useState<Who>("me");
   const nudges = useNudges(app, "all");
-  const of = (w: Who) => dayTasks.filter((t) => t.by === w);
+  const of = (w: Who) => dayTasks.filter((t) => isFor(t, w));
   const sky = useSky();
 
   return (
@@ -121,8 +122,8 @@ export function WeekView({ app }: { app: TwoDo }) {
 function LaterThisWeek({ app }: { app: TwoDo }) {
   const { backlog, people } = app;
   const [show, setShow] = useState<WhoShown>("all");
-  const count = (f: WhoShown) => (f === "all" ? backlog.length : backlog.filter((t) => t.by === f).length);
-  const shown = show === "all" ? backlog : backlog.filter((t) => t.by === show);
+  const count = (f: WhoShown) => (f === "all" ? backlog.length : backlog.filter((t) => isFor(t, f)).length);
+  const shown = show === "all" ? backlog : backlog.filter((t) => isFor(t, show));
   const { plain, fromGoals } = splitBacklog(shown);
   // Only worth filtering once both of you can have things here.
   const filters = app.s.holders >= 2 || count("pa") > 0;
@@ -138,13 +139,9 @@ function LaterThisWeek({ app }: { app: TwoDo }) {
         <WhoFilter value={show} onChange={setShow} counts={{ all: count("all"), me: count("me"), pa: count("pa") }} partner={people.pa.name} label="Show to-dos for" />
       )}
       <QuickAdd app={app} day={null} placeholder="Add for sometime this week" />
-      {plain.map((t) => (
-        <LaterRow key={t.id} app={app} t={t} />
-      ))}
+      <SortableList className="flex flex-col gap-3" items={plain} canMove={app.canChange} onReorder={app.actions.reorder} render={(t, handle) => <LaterRow app={app} t={t} handle={handle} />} />
       {fromGoals.length > 0 && <span className="mt-1 font-hand text-[21px] leading-none font-bold text-coral">from your goals</span>}
-      {fromGoals.map((t) => (
-        <LaterRow key={t.id} app={app} t={t} />
-      ))}
+      <SortableList className="flex flex-col gap-3" items={fromGoals} canMove={app.canChange} onReorder={app.actions.reorder} render={(t, handle) => <LaterRow app={app} t={t} handle={handle} />} />
       {shown.length === 0 && (
         <p className="m-0 text-center text-[15px] font-bold text-[#085041]">
           {backlog.length === 0 ? "Everything’s on a day. Nice." : show === "me" ? "Nothing of yours waiting. Nice." : `Nothing of ${people.pa.name}’s waiting.`}
@@ -169,7 +166,7 @@ function SkyStrip({ app }: { app: TwoDo }) {
     <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
       {app.days.map((d) => {
         const mine = app.s.tasks.filter((t) => t.day === d.id);
-        const by = (w: Who) => mine.filter((t) => t.by === w);
+        const by = (w: Who) => mine.filter((t) => isFor(t, w));
         return (
           <button
             key={d.id}
@@ -231,9 +228,7 @@ function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Ta
           <StarIcon size={18} /> {who === "me" ? "You cleared your day." : `${name} cleared their day.`}
         </div>
       )}
-      {shown.map((t) => (
-        <TaskRow key={t.id} app={app} t={t} />
-      ))}
+      <SortableList items={shown} canMove={app.canChange} onReorder={app.actions.reorder} render={(t, handle) => <TaskRow app={app} t={t} handle={handle} />} />
       {list.length === 0 && (
         <p className="m-0 rounded-[16px] border-[2.5px] border-dashed border-ink px-4 py-4 text-center text-[15px] font-bold">
           {who === "me" ? "Nothing on your list yet." : `${name} hasn't planned anything.`}

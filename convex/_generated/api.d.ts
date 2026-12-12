@@ -14,6 +14,8 @@ import type * as goals from "../goals.js";
 import type * as lib from "../lib.js";
 import type * as plans from "../plans.js";
 import type * as profile from "../profile.js";
+import type * as push from "../push.js";
+import type * as pushNode from "../pushNode.js";
 import type * as routines from "../routines.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
@@ -31,6 +33,8 @@ declare const fullApi: ApiFromModules<{
   lib: typeof lib;
   plans: typeof plans;
   profile: typeof profile;
+  push: typeof push;
+  pushNode: typeof pushNode;
   routines: typeof routines;
   tasks: typeof tasks;
   users: typeof users;

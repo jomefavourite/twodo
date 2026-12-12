@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Task, Who } from "@/lib/twodo/data";
+import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import { addDays, dayDate, iso, mondayOf, monthKey } from "@/lib/twodo/dates";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { ArchiveIcon, CheckIcon, ChevronIcon } from "../icons";
@@ -43,7 +43,7 @@ export function ArchiveView({ app }: { app: TwoDo }) {
   const [who, setWho] = useState<WhoFilter>("all");
   const [when, setWhen] = useState<WhenFilter>("all");
 
-  const shown = archive.filter((t) => (who === "all" || t.by === who) && inWhen(doneDay(t), when, app.today));
+  const shown = archive.filter((t) => (who === "all" || isFor(t, who)) && inWhen(doneDay(t), when, app.today));
   const filtered = who !== "all" || when !== "all";
   const clear = () => {
     setWho("all");

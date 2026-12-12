@@ -79,6 +79,21 @@ export const CloseIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Two people: a joint to-do, for both of you. */
+export const PeopleIcon = (p: IconProps) => (
+  <Svg size={18} {...p}>
+    <circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+    <circle cx="16.5" cy="9" r="2.6" /><path d="M16 14.2c2.4-.1 4.1 1.5 4.6 4.3" />
+  </Svg>
+);
+
+/** Six dots: the handle you drag a row by. */
+export const GripIcon = (p: IconProps) => (
+  <Svg size={18} strokeWidth={3.2} {...p}>
+    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+  </Svg>
+);
+
 export const NoteIcon = (p: IconProps) => (
   <Svg size={20} {...p}>
     <path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8" /><path d="M8 12.5h5" />

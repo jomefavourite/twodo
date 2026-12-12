@@ -8,7 +8,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { GOALS_PER_MONTH, emptyReflection, type Board, type Goal, type Owner, type Reflection, type Task, type Who } from "./data";
+import { GOALS_PER_MONTH, emptyReflection, isFor, type Board, type Goal, type Note, type Owner, type Reflection, type Task, type Who } from "./data";
 import { takeStarter } from "./starter";
 import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
 import { cachedBoard, clearBoardCache, readBoardCache, writeBoardCache } from "./boardCache";
@@ -88,7 +88,7 @@ function initialUi(): Ui {
 function streakFor(tasks: Task[], who: Who, today: string) {
   const byDay = new Map<string, { n: number; done: number }>();
   for (const t of tasks) {
-    if (t.by !== who || !t.day || t.day >= today) continue;
+    if (!isFor(t, who) || !t.day || t.day >= today) continue;
     const d = byDay.get(t.day) ?? { n: 0, done: 0 };
     d.n += 1;
     if (t.done) d.done += 1;
@@ -191,6 +191,7 @@ export function useTwoDo() {
     p.catch((e: unknown) => {
       const code = e instanceof ConvexError ? String(e.data) : "";
       if (code === "NO_PARTNER") return say("Your partner hasn't joined yet");
+      if (code === "NOT_YOURS") return say("Only the one who added it can change that");
       if (code === "JANUARY_FULL") return say(`January already has ${GOALS_PER_MONTH} goals`);
       say("Couldn't save that. Check your connection and try again.");
     });
@@ -200,15 +201,28 @@ export function useTwoDo() {
     toggle: useMutation(api.tasks.toggle).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({
         tasks: r.tasks.map((t) =>
-          t._id === a.id ? { ...t, done: !t.done, doneOn: t.done ? null : a.doneOn, seq: t.done ? t.seq : Date.now() } : t,
+          t._id === a.id
+            ? { ...t, done: !t.done, doneOn: t.done ? null : a.doneOn, seq: t.done ? t.seq : Date.now(), missed: t.done ? t.missed : undefined }
+            : t,
         ),
       })),
     ),
     setDay: useMutation(api.tasks.setDay).withOptimisticUpdate((st, a) =>
-      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, day: a.day, week: a.week, done: false, doneOn: null } : t)) })),
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, day: a.day, week: a.week, done: false, doneOn: null, missed: undefined, order: t.day !== a.day || t.week !== a.week ? Date.now() : t.order } : t)) })),
+    ),
+    reorder: useMutation(api.tasks.reorder).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const place = new Map(a.ids.map((id, i) => [id, i]));
+        return { tasks: r.tasks.map((t) => (place.has(t._id) ? { ...t, order: place.get(t._id) } : t)) };
+      }),
+    ),
+    setMissed: useMutation(api.tasks.setMissed).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        tasks: r.tasks.map((t) => (t._id !== a.id ? t : a.missed ? { ...t, missed: true, done: false, doneOn: null } : { ...t, missed: undefined })),
+      })),
     ),
     sendStep: useMutation(api.tasks.sendStep).withOptimisticUpdate((st, a) =>
-      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, week: a.week, day: null } : t)) })),
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, week: a.week, day: null, order: Date.now() } : t)) })),
     ),
     removeTask: useMutation(api.tasks.remove).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({ tasks: r.tasks.filter((t) => t._id !== a.id) })),
@@ -234,10 +248,10 @@ export function useTwoDo() {
       edit(st, (r) => {
         const id = tempId<"routines">();
         const title = a.title.trim();
-        const routine = { _id: id, _creationTime: Date.now(), boardId: r.board.id, title, by: r.me.id, days: a.days, start: a.start, skipped: [] };
+        const routine = { _id: id, _creationTime: Date.now(), boardId: r.board.id, title, by: r.me.id, days: a.days, start: a.start, skipped: [], joint: a.joint };
         // Its first day shows straight away; the rest of the week arrives from the server a moment later.
         const first = a.days.includes(weekdayIndex(a.start))
-          ? [{ _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title, day: a.start, week: mondayOf(a.start), done: false, by: r.me.id, notes: [], routineId: id }]
+          ? [{ _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title, day: a.start, week: mondayOf(a.start), done: false, by: r.me.id, notes: [], routineId: id, joint: a.joint }]
           : [];
         return { routines: [...r.routines, routine], tasks: [...r.tasks, ...first] };
       }),
@@ -258,7 +272,7 @@ export function useTwoDo() {
       edit(st, (r) => ({
         tasks: [
           ...r.tasks,
-          { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [] },
+          { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [], joint: a.joint },
         ],
       })),
     ),
@@ -275,7 +289,45 @@ export function useTwoDo() {
       }),
     ),
     addNote: useMutation(api.tasks.addNote).withOptimisticUpdate((st, a) =>
-      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, notes: [...t.notes, { by: r.me.id, text: a.text.trim() }] } : t)) })),
+      edit(st, (r) => {
+        const task = r.tasks.find((t) => t._id === a.id);
+        const text = a.text.trim();
+        // A repeating to-do's copy on a day: the note goes on the routine (see convex/tasks.ts).
+        if (task?.routineId && task.day && r.routines.some((x) => x._id === task.routineId)) {
+          const note = { by: r.me.id, text, day: task.day };
+          return { routines: r.routines.map((x) => (x._id === task.routineId ? { ...x, notes: [...(x.notes ?? []), note] } : x)) };
+        }
+        return { tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, notes: [...t.notes, { by: r.me.id, text }] } : t)) };
+      }),
+    ),
+    setJoint: useMutation(api.tasks.setJoint).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const joint = a.joint || undefined;
+        const routineId = r.tasks.find((t) => t._id === a.id)?.routineId;
+        const follows = (t: Loaded["tasks"][number]) =>
+          t._id === a.id || (routineId !== undefined && t.routineId === routineId && !t.done && (t.day ?? "") >= a.today);
+        return {
+          tasks: r.tasks.map((t) => (follows(t) ? { ...t, joint } : t)),
+          routines: routineId ? r.routines.map((x) => (x._id === routineId ? { ...x, joint } : x)) : r.routines,
+        };
+      }),
+    ),
+    removeNote: useMutation(api.tasks.removeNote).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        if (a.routine) {
+          const routineId = r.tasks.find((t) => t._id === a.id)?.routineId;
+          return {
+            routines: r.routines.map((x) =>
+              x._id === routineId && x.notes?.[a.index]?.text === a.text ? { ...x, notes: x.notes.filter((_, i) => i !== a.index) } : x,
+            ),
+          };
+        }
+        return {
+          tasks: r.tasks.map((t) =>
+            t._id === a.id && t.notes[a.index]?.text === a.text ? { ...t, notes: t.notes.filter((_, i) => i !== a.index) } : t,
+          ),
+        };
+      }),
     ),
     addGoal: useMutation(api.goals.add).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({
@@ -502,9 +554,23 @@ export function useTwoDo() {
   // ---- tasks ----
   const goalOf = (t?: Task) => (t?.goalId ? board.goals.find((g) => g.id === t.goalId) : undefined);
 
+  /**
+   * Whether you may change a to-do (tick, mark missed, edit, move, reorder, delete): yours, joint, or
+   * a step of a goal you share. The server checks the same (convex/lib.ts). Notes are open to both.
+   */
+  const canChange = (t: Task) => t.by === "me" || !!t.joint || goalOf(t)?.by === "both";
+  /** Checks `id` can be changed; if it's your partner's, says so and returns false. */
+  const mayChange = (id: string) => {
+    const t = board.tasks.find((x) => x.id === id);
+    if (!t || isTemp(id)) return false;
+    if (canChange(t)) return true;
+    say(`That's ${paName}'s to-do`);
+    return false;
+  };
+
   const toggle = (id: string) => {
     const t = board.tasks.find((x) => x.id === id);
-    if (!t || isTemp(id)) return;
+    if (!t || !mayChange(id)) return;
     run(m.toggle({ id: t.id as Id<"tasks">, today, doneOn: dayDate(today) }));
     if (t.done) return;
 
@@ -521,7 +587,7 @@ export function useTwoDo() {
 
   /** Plans a to-do for a day, or with `null` puts it back in the list of the week being shown. */
   const setDay = (id: string, day: string | null) => {
-    if (isTemp(id)) return;
+    if (!mayChange(id)) return;
     run(m.setDay({ id: id as Id<"tasks">, day, week: day ? mondayOf(day) : ui.viewWeek }));
   };
 
@@ -531,7 +597,7 @@ export function useTwoDo() {
   };
 
   const remove = (id: string) => {
-    if (!isTemp(id)) run(m.removeTask({ id: id as Id<"tasks"> }));
+    if (mayChange(id)) run(m.removeTask({ id: id as Id<"tasks"> }));
   };
 
   /** Sets the name you go by on the board; an empty name goes back to your Google first name. */
@@ -581,18 +647,25 @@ export function useTwoDo() {
   const routineOf = (t: Task) => (t.routineId ? board.routines.find((r) => r.id === t.routineId) : undefined);
 
   /** Starts a to-do that repeats on `days` (0 is Monday) from `start`. True when it was added. */
-  const addRoutine = (title: string, days: number[], start: string) => {
+  const addRoutine = (title: string, days: number[], start: string, joint = false) => {
     if (!title.trim() || days.length === 0) return false;
-    run(m.addRoutine({ title, days, start }));
+    run(m.addRoutine({ title, days, start, joint }));
     say(`Repeats ${repeatPhrase(days)}`);
     return true;
   };
+  const routineMine = (id: string) => {
+    const r = board.routines.find((x) => x.id === id);
+    if (!r || isTemp(id)) return false;
+    if (r.by === "me" || r.joint) return true;
+    say(`That's ${paName}'s to-do`);
+    return false;
+  };
   const setRoutineDays = (id: string, days: number[]) => {
-    if (isTemp(id) || days.length === 0) return;
+    if (!routineMine(id) || days.length === 0) return;
     run(m.setRoutineDays({ id: id as Id<"routines">, days, today }));
   };
   const stopRoutine = (id: string) => {
-    if (isTemp(id)) return;
+    if (!routineMine(id)) return;
     run(m.stopRoutine({ id: id as Id<"routines">, today }));
     say("Stopped repeating");
   };
@@ -608,16 +681,16 @@ export function useTwoDo() {
   }, [hasBoard, routineKey, ui.viewWeek, thisWeek, today, fillWeek]);
 
   /** Returns true when a task was added, so the caller can clear its field. */
-  const addTask = (title: string, day: string | null) => {
+  const addTask = (title: string, day: string | null, joint = false) => {
     if (!title.trim()) return false;
-    run(m.addTask({ title, day, week: day ? mondayOf(day) : ui.viewWeek }));
+    run(m.addTask({ title, day, week: day ? mondayOf(day) : ui.viewWeek, joint }));
     return true;
   };
 
   /** Gives a to-do a new title; an empty one is ignored. A repeating to-do's later days follow. */
   const renameTask = (id: string, title: string) => {
     const t = board.tasks.find((x) => x.id === id);
-    if (!t || isTemp(id) || !title.trim() || title.trim() === t.title) return;
+    if (!t || !title.trim() || title.trim() === t.title || !mayChange(id)) return;
     run(m.renameTask({ id: id as Id<"tasks">, title, today }));
   };
 
@@ -626,6 +699,32 @@ export function useTwoDo() {
     if (!text || isTemp(id)) return;
     run(m.addNote({ id: id as Id<"tasks">, text }));
     patch({ noteInput: "" });
+  };
+
+  /** Deletes one of your own notes from a to-do. */
+  const removeNote = (id: string, note: Note) => {
+    if (note.by !== "me" || isTemp(id)) return;
+    run(m.removeNote({ id: id as Id<"tasks">, index: note.index, text: note.text, routine: note.routine }));
+  };
+
+  /** Saves a list's new order after a drag: `ids` is the whole list, top to bottom. */
+  const reorder = (ids: string[]) => {
+    if (!ids.every(mayChange)) return;
+    run(m.reorder({ ids: ids as Id<"tasks">[] }));
+  };
+
+  /** Marks a to-do as missed, or takes that back. */
+  const setMissed = (id: string, missed: boolean) => {
+    if (!mayChange(id)) return;
+    run(m.setMissed({ id: id as Id<"tasks">, missed }));
+  };
+
+  /** Makes a to-do joint, or just yours again. Only the one who added it can. */
+  const setJoint = (id: string, joint: boolean) => {
+    const t = board.tasks.find((x) => x.id === id);
+    if (!t || isTemp(id) || t.by !== "me") return;
+    run(m.setJoint({ id: id as Id<"tasks">, joint, today }));
+    say(joint ? `Now a joint to-do with ${paName}` : "Now just yours");
   };
 
   const toggleNote = (id: string) => patch((p) => ({ openNote: p.openNote === id ? null : id, noteInput: "" }));
@@ -679,7 +778,7 @@ export function useTwoDo() {
 
   /** Puts a step in a week's list (`null` takes it back off the board). */
   const sendStep = (id: string, week: string | null) => {
-    if (isTemp(id)) return;
+    if (!mayChange(id)) return;
     run(m.sendStep({ id: id as Id<"tasks">, week }));
     if (week) say(`Added to the week of ${weekLabel(week)}`);
   };
@@ -835,6 +934,7 @@ export function useTwoDo() {
     archive,
     /** The repeating to-do a task is a copy of, if any. */
     routineOf,
+    canChange,
     /** Every repeating to-do on the board, yours and your partner's, oldest first. */
     routines: board.routines,
     streakShown: streak + (todayCleared ? 1 : 0),
@@ -853,7 +953,7 @@ export function useTwoDo() {
     },
     actions: {
       signIn, signOut: logOut, unlock, generate, copyKey, showKey, joinPartner,
-      toggle, setDay, assign, remove, renameTask, addTask, addNote, toggleNote,
+      toggle, setDay, assign, remove, renameTask, addTask, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
       stepWeek, goToday, showWeek, openWeek, openGoalTab,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
       setWord, addBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,

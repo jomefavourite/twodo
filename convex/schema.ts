@@ -15,7 +15,19 @@ export default defineSchema({
     photo: v.optional(v.id("_storage")),
     /** The one board this person is on. */
     boardId: v.optional(v.id("boards")),
+    /** Which pushes they want about their partner; unset means both. Applies to all their devices. */
+    notify: v.optional(v.object({ added: v.boolean(), done: v.boolean() })),
   }),
+
+  /** A device (browser or installed app) that gets push notifications for this person. */
+  pushSubs: defineTable({
+    userId: v.id("users"),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_endpoint", ["endpoint"]),
 
   /** One board for two people. `key` is the invite code the partner types to join. */
   boards: defineTable({
@@ -31,11 +43,21 @@ export default defineSchema({
     /** ISO Monday of its week, or null for a goal step not scheduled yet. */
     week: v.union(v.string(), v.null()),
     done: v.boolean(),
+    /** Set when it was marked as missed: the day went by without it. Never set together with `done`. */
+    missed: v.optional(v.boolean()),
     /** "Fri, Nov 13": when it was ticked, in the ticker's own calendar. */
     doneOn: v.optional(v.union(v.string(), v.null())),
+    /**
+     * Its place in its list: 0, 1, 2… once that list was dragged into order, or the time it was moved
+     * there. Unset, its creation time stands in, so new and moved to-dos land at the end.
+     */
+    order: v.optional(v.number()),
     /** Tick order, for the archive. */
     seq: v.optional(v.number()),
+    /** Who added it. Only they can change it, unless it is joint. */
     by: v.id("users"),
+    /** A joint to-do is both of yours: it shows in both lists and either of you can change it. */
+    joint: v.optional(v.boolean()),
     notes: v.array(v.object({ by: v.id("users"), text: v.string() })),
     goalId: v.optional(v.id("goals")),
     /** Set when this to-do is one day's copy of a repeating to-do. */
@@ -59,6 +81,13 @@ export default defineSchema({
     start: v.string(),
     /** Days whose copy was deleted or moved on purpose, so it isn't made again. */
     skipped: v.array(v.string()),
+    /** Joint: every copy is joint (see tasks.joint). */
+    joint: v.optional(v.boolean()),
+    /**
+     * Notes added on one day's copy, which carry on to every later day while it keeps repeating.
+     * `day` is the copy's day it was written on. Stopping the routine writes them onto its copies.
+     */
+    notes: v.optional(v.array(v.object({ by: v.id("users"), text: v.string(), day: v.string() }))),
   }).index("by_board", ["boardId"]),
 
   goals: defineTable({

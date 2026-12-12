@@ -1,6 +1,6 @@
 import type { Task } from "@/lib/twodo/data";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { NoteIcon } from "../icons";
+import { NoteIcon, TrashIcon } from "../icons";
 import { Face } from "../Face";
 
 /** The speech-bubble button that opens a task's notes. */
@@ -22,7 +22,7 @@ export function NoteButton({ app, task, size = 44 }: { app: TwoDo; task: Task; s
   );
 }
 
-/** The open notes thread plus the field to add one. */
+/** The open notes thread, with a delete button on your own notes, plus the field to add one. */
 export function NotesPanel({
   app,
   task,
@@ -47,14 +47,26 @@ export function NotesPanel({
 
   return (
     <div className={`notes animate-bounce-in ${className}`}>
-      {notes.map((n, i) => {
+      {notes.map((n) => {
         const who = people[n.by];
         return (
-          <div key={i} className="flex items-start gap-2.5">
+          <div key={`${n.routine ? "r" : "t"}${n.index}`} className="flex items-start gap-2.5">
             <Face person={who} className={`av ${n.by === "pa" ? "pa" : ""}`} title={who.name} />
             <p className="bubble">
               <strong>{who.name}:</strong> {n.text}
             </p>
+            {/* You can delete your own notes, not your partner's. */}
+            {n.by === "me" && (
+              <button
+                type="button"
+                className="icon-btn size-9 flex-none"
+                onClick={() => actions.removeNote(task.id, n)}
+                aria-label={`Delete note: ${n.text}`}
+                title="Delete note"
+              >
+                <TrashIcon size={16} />
+              </button>
+            )}
           </div>
         );
       })}
