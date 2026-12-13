@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
 import { ViewPage } from "@/components/twodo/ViewPage";
 
-export const metadata: Metadata = { title: "This week" };
-
+// No title of its own: this is the link people share, so it keeps the site-wide title and description.
 export default function Page() {
   return <ViewPage view="week" />;
 }
