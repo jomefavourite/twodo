@@ -39,7 +39,7 @@ const SUB = "Plan the year, the month, the week and today, with a partner who ke
 const SITE = "twodo.favouritejome.com";
 
 export default async function Image() {
-  const sansText = ["TwoDo", "Big goals, broken down until they’re", SUB, SITE, "You & Sam", "Both on track", ...ROWS.flatMap((r) => [r.label, r.text])].join("");
+  const sansText = ["TwoDo", "Big goals, broken down until they’re", SUB, SITE, "You and Your Partner", "Both on track", ...ROWS.flatMap((r) => [r.label, r.text])].join("");
   const [sansBold, sansRegular, hand] = await Promise.all([
     googleFont("DM+Sans", 700, sansText),
     googleFont("DM+Sans", 400, sansText),
@@ -138,11 +138,11 @@ export default async function Image() {
               <div style={{ display: "flex" }}>
                 <Avatar letter="Y" bg={BUTTER} />
                 <div style={{ display: "flex", marginLeft: -10 }}>
-                  <Avatar letter="S" bg={BLUSH} />
+                  <Avatar letter="P" bg={BLUSH} />
                 </div>
               </div>
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <div style={{ fontSize: 19, fontWeight: 700 }}>You &amp; Sam</div>
+                <div style={{ fontSize: 19, fontWeight: 700 }}>You and Your Partner</div>
                 <div style={{ fontSize: 16, fontWeight: 400, opacity: 0.65 }}>Both on track</div>
               </div>
             </div>
