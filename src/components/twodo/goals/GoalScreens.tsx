@@ -820,13 +820,7 @@ function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean;
             <input id={`${ids}-e`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.end ?? ""} onChange={(e) => actions.updateGoal(g.id, { end: e.target.value })} />
           </Meta>
           <Meta k={k} label="Reward" id={`${ids}-r`} wide>
-            <input
-              id={`${ids}-r`}
-              className={`${k.fieldSm} text-[15px]`}
-              placeholder="A treat when it's done"
-              value={g.reward ?? ""}
-              onChange={(e) => actions.updateGoal(g.id, { reward: e.target.value })}
-            />
+            <RewardField k={k} id={`${ids}-r`} value={g.reward ?? ""} onChange={(reward) => actions.updateGoal(g.id, { reward })} />
           </Meta>
         </div>
 
@@ -840,6 +834,38 @@ function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean;
         </div>
       </div>
     </section>
+  );
+}
+
+/** The goal's reward: a textarea that starts one line tall and grows with what's written, so long rewards aren't cut off. */
+function RewardField({ k, id, value, onChange }: { k: Skin; id: string; value: string; onChange: (reward: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight leaves out the border, which border-box sizing counts in the height.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  };
+  useLayoutEffect(fit, [value]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Re-fit when the column narrows or widens and the text rewraps.
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <textarea
+      ref={ref}
+      id={id}
+      rows={1}
+      className={`${k.fieldSm} block resize-none overflow-hidden py-[9px] text-[15px] leading-snug`}
+      placeholder="A treat when it's done"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
