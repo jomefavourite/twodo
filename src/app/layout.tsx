@@ -12,10 +12,18 @@ const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"], weight:
 
 const fontVars = [nunito, fredoka, caveat, dmSans].map((f) => f.variable).join(" ");
 
+const title = "TwoDo — Big goals, done together";
+const description =
+  "Break a big goal down into this year, this month, this week and today, then tick it off with a partner who keeps you to it.";
+
 export const metadata: Metadata = {
-  title: { default: "TwoDo — a to-do board for two", template: "%s · TwoDo" },
-  description: "A shared weekly to-do board for you and your accountability partner.",
+  // Links shared on social media and in chats resolve their preview image against this.
+  metadataBase: new URL("https://twodo.favouritejome.com"),
+  title: { default: title, template: "%s · TwoDo" },
+  description,
   applicationName: "TwoDo",
+  openGraph: { type: "website", siteName: "TwoDo", title, description, url: "/", locale: "en_GB" },
+  twitter: { card: "summary_large_image", title, description },
   // Installed on an iPhone or iPad's home screen, it opens full screen with its own icon and name.
   appleWebApp: { capable: true, title: "TwoDo", statusBarStyle: "default" },
 };
