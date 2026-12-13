@@ -5,10 +5,10 @@ import type { Routine, Who } from "@/lib/twodo/data";
 import { shortDate } from "@/lib/twodo/dates";
 import { DAY_LETTERS, DAY_NAMES, EVERY_DAY, parseRepeat, repeatLabel, sortDays, weekdayIndex } from "@/lib/twodo/repeat";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, PlusIcon, RepeatIcon, TrashIcon } from "../icons";
+import { CheckIcon, RepeatIcon, TrashIcon } from "../icons";
 import { MoreMenu } from "../MoreMenu";
 import { RepeatButton } from "./Repeat";
-import { JointButton } from "./parts";
+import { AddField, JointButton } from "./parts";
 import { Face } from "../Face";
 
 /**
@@ -167,25 +167,21 @@ function NewRoutine({ app }: { app: TwoDo }) {
     }
   };
 
-  // On phones the field gets its own row, so the repeat button's label doesn't squeeze it.
   return (
-    <div className="flex flex-wrap gap-2">
-      <label htmlFor="routine-new" className="sr-only">Something to repeat</label>
-      <input
-        id="routine-new"
-        className="field min-h-12 min-w-0 flex-1 max-sm:basis-full"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && add()}
-        placeholder="Something to repeat, like “Read”"
-      />
-      <span className="flex gap-2 max-sm:ml-auto">
-        <JointButton app={app} on={joint} onChange={setJoint} />
-        <RepeatButton day={app.today} value={days} onChange={(d) => setPicked(d ?? EVERY_DAY)} auto={!!spotted} />
-      </span>
-      <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={`Add, repeating ${repeatLabel(days).toLowerCase()}`}>
-        <PlusIcon size={22} />
-      </button>
-    </div>
+    <AddField
+      id="routine-new"
+      label="Something to repeat"
+      value={v}
+      onChange={setV}
+      onAdd={add}
+      placeholder="Something to repeat, like “Read”"
+      addLabel={`Add, repeating ${repeatLabel(days).toLowerCase()}`}
+      tools={
+        <>
+          <JointButton app={app} on={joint} onChange={setJoint} />
+          <RepeatButton day={app.today} value={days} onChange={(d) => setPicked(d ?? EVERY_DAY)} auto={!!spotted} />
+        </>
+      }
+    />
   );
 }
