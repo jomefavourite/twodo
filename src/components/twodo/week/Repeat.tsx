@@ -116,12 +116,13 @@ export function RepeatButton({ day, value, onChange, auto }: { day: string; valu
         aria-label={label ? `Repeats: ${label}${auto ? " (from what you typed)" : ""}. Change it` : "Make it repeat"}
         title={label ? `Repeats: ${label}` : "Make it repeat"}
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-12 items-center gap-1.5 rounded-[14px] border-2 px-3 text-[14px] font-bold transition-colors ${
-          label ? "border-ink bg-butter" : "border-line bg-white text-muted hover:border-ink hover:text-ink"
+        // Sits inside a text field (see AddField in parts.tsx): a small round toggle, butter when it repeats.
+        className={`flex h-9 min-w-9 items-center justify-center gap-1 rounded-full px-2 text-[13px] font-extrabold transition-colors ${
+          label ? "bg-butter text-ink" : "text-muted hover:bg-[#f3f1ea] hover:text-ink"
         }`}
       >
-        <RepeatIcon size={18} className="flex-none" />
-        {label && <span className="max-w-[8.5rem] truncate max-sm:max-w-[5.5rem]">{label}</span>}
+        <RepeatIcon size={17} className="flex-none" />
+        {label && <span className="max-w-[7rem] truncate max-sm:max-w-[4.5rem]">{label}</span>}
       </button>
       {open && (
         <div

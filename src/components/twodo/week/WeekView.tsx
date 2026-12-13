@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import { monthKey, monthName } from "@/lib/twodo/dates";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
+import { useDockBottom } from "@/lib/twodo/useDockBottom";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { ChevronIcon, SinkDoneIcon, StarIcon, TargetIcon } from "../icons";
+import { ChevronIcon, RepeatIcon, SinkDoneIcon, StarIcon, TargetIcon } from "../icons";
 import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
 import { SortableList } from "./Sortable";
@@ -87,8 +88,9 @@ export function WeekView({ app }: { app: TwoDo }) {
           ))}
         </div>
 
+        {/* Under the day's list on wider screens; phones have the bar along the bottom (AddBar). */}
         <div className="max-sm:hidden">
-          <QuickAdd key={sel.id} app={app} day={sel.id} placeholder={`Add a to-do for ${sel.long}`} />
+          <QuickAdd key={sel.id} app={app} day={sel.id} placeholder={`Add for ${sel.isToday ? "today" : sel.long}`} />
         </div>
 
         {app.isThisWeek && nudges.length > 0 && <CheckIns app={app} nudges={nudges} />}
@@ -107,10 +109,8 @@ export function WeekView({ app }: { app: TwoDo }) {
         </div>
       </div>
 
-      {/* Phones: adding a to-do is always one tap away. */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-[#FBFAF6]/95 px-3 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
-        <QuickAdd key={`bar-${sel.id}`} app={app} day={sel.id} placeholder={`Add for ${sel.isToday ? "today" : sel.long}`} />
-      </div>
+      <AddBar app={app} />
+
     </SkyPage>
   );
 }
@@ -218,8 +218,12 @@ function Ring({ who, label, list, on, onClick }: { who: Who; label: string; list
 function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Task[]; hidden: boolean }) {
   const name = who === "me" ? "You" : app.people.pa.name;
   const cleared = list.length > 0 && list.every((t) => t.done);
-  // Done ones sink below the rest, each group keeping its own order.
-  const shown = app.s.doneLast ? [...list.filter((t) => !t.done), ...list.filter((t) => t.done)] : list;
+  // One-off to-dos come first and repeating ones sit underneath, each group dragged on its own.
+  // Within a group, done ones sink below the rest when that's turned on.
+  const sink = (l: Task[]) => (app.s.doneLast ? [...l.filter((t) => !t.done), ...l.filter((t) => t.done)] : l);
+  const once = sink(list.filter((t) => !t.routineId));
+  const repeating = sink(list.filter((t) => t.routineId));
+  const row = (t: Task, handle: ReactNode) => <TaskRow app={app} t={t} handle={handle} />;
   return (
     <div className={`${hidden ? "max-[1279px]:hidden" : ""} flex min-w-0 flex-col gap-2`}>
       <span className="font-hand text-[21px] leading-none font-bold max-[1279px]:hidden">{who === "me" ? "your list" : `${name}'s list`}</span>
@@ -228,7 +232,13 @@ function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Ta
           <StarIcon size={18} /> {who === "me" ? "You cleared your day." : `${name} cleared their day.`}
         </div>
       )}
-      <SortableList items={shown} canMove={app.canChange} onReorder={app.actions.reorder} render={(t, handle) => <TaskRow app={app} t={t} handle={handle} />} />
+      <SortableList items={once} canMove={app.canChange} onReorder={app.actions.reorder} render={row} />
+      {repeating.length > 0 && (
+        <span className={`flex items-center gap-1.5 font-hand text-[21px] leading-none font-bold text-coral ${once.length > 0 ? "mt-2" : ""}`}>
+          <RepeatIcon size={16} /> repeating
+        </span>
+      )}
+      <SortableList items={repeating} canMove={app.canChange} onReorder={app.actions.reorder} render={row} />
       {list.length === 0 && (
         <p className="m-0 rounded-[16px] border-[2.5px] border-dashed border-ink px-4 py-4 text-center text-[15px] font-bold">
           {who === "me" ? "Nothing on your list yet." : `${name} hasn't planned anything.`}
@@ -275,5 +285,23 @@ function MonthGoals({ app }: { app: TwoDo }) {
         );
       })}
     </section>
+  );
+}
+
+/**
+ * Phones: the field to add a to-do for the chosen day, along the bottom of the screen, always one tap
+ * away. It stays on the visible bottom edge, above the keyboard while typing (useDockBottom).
+ */
+function AddBar({ app }: { app: TwoDo }) {
+  const { sel } = app;
+  const bar = useRef<HTMLDivElement>(null);
+  useDockBottom(bar);
+  return (
+    <div
+      ref={bar}
+      className="fixed inset-x-0 bottom-0 z-40 rounded-t-[22px] border-t-2 border-ink bg-[#FBFAF6]/95 px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-10px_24px_-14px_rgba(27,26,46,0.35)] backdrop-blur data-keyboard:pb-3 sm:hidden"
+    >
+      <QuickAdd key={`bar-${sel.id}`} id={`bar-${sel.id}`} app={app} day={sel.id} placeholder={`Add for ${sel.isToday ? "today" : sel.long}`} />
+    </div>
   );
 }

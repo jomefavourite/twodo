@@ -231,6 +231,65 @@ export function Owners({ app, t, className = "" }: { app: TwoDo; t: Task; classN
   );
 }
 
+/** "Joint", with both your faces: on a to-do that is both of yours. */
+function JointChip({ app }: { app: TwoDo }) {
+  const { people } = app;
+  return (
+    <span className="flex items-center gap-1.5 rounded-full bg-[#eef0ff] py-0.5 pr-2 pl-0.5 text-[12px] font-extrabold text-[#2f45c9]" title={`Joint: you and ${people.pa.name}`}>
+      <span className="flex">
+        <Face person={people.me} className="av !size-5 !border-[1.5px] !text-[9px]" />
+        <Face person={people.pa} className="av pa -ml-1.5 !size-5 !border-[1.5px] !text-[9px]" />
+      </span>
+      Joint
+    </span>
+  );
+}
+
+/**
+ * A text field with small toggles (joint, repeat) sitting inside it on the right, and the round add
+ * button beside it: the toggles take little room, so the words get most of the width.
+ */
+export function AddField({
+  id,
+  label,
+  value,
+  onChange,
+  onAdd,
+  placeholder,
+  tools,
+  addLabel,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onAdd: () => void;
+  placeholder: string;
+  tools?: ReactNode;
+  addLabel: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <div className="field flex min-h-12 min-w-0 flex-1 items-center gap-0.5 !pr-1.5 focus-within:!border-coral">
+        <label className="sr-only" htmlFor={id}>{label}</label>
+        <input
+          id={id}
+          className="h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-(--color-placeholder)"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && onAdd()}
+          placeholder={placeholder}
+          enterKeyHint="done"
+        />
+        {tools}
+      </div>
+      <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={onAdd} aria-label={addLabel}>
+        <PlusIcon size={22} />
+      </button>
+    </div>
+  );
+}
+
 /** Makes a new to-do joint (for both of you) or just yours. Only offered once your partner has joined. */
 export function JointButton({ app, on, onChange }: { app: TwoDo; on: boolean; onChange: (on: boolean) => void }) {
   if (app.s.holders < 2) return null;
@@ -241,9 +300,9 @@ export function JointButton({ app, on, onChange }: { app: TwoDo; on: boolean; on
       onClick={() => onChange(!on)}
       title={on ? `Joint with ${app.people.pa.name}` : "Just yours: tap to make it joint"}
       aria-label={`Joint to-do with ${app.people.pa.name}`}
-      className="grid min-h-12 w-12 flex-none place-items-center rounded-[14px] border-2 border-ink bg-white hover:bg-butter aria-pressed:bg-ink aria-pressed:text-white"
+      className="grid size-9 flex-none place-items-center rounded-full text-muted transition-colors hover:bg-[#f3f1ea] hover:text-ink aria-pressed:bg-[#eef0ff] aria-pressed:text-[#2f45c9]"
     >
-      <PeopleIcon size={20} />
+      <PeopleIcon size={19} />
     </button>
   );
 }
@@ -260,7 +319,8 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
   const [editing, setEditing] = useState(false);
   return (
     <div className="flex flex-col gap-2">
-      <div className={`relative flex items-center gap-3 rounded-[16px] border-[2.5px] border-ink px-3 py-2.5 ${t.done ? "bg-done" : t.missed ? "bg-blush" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
+      {/* Top-aligned, so a long title wraps into a paragraph beside the tick instead of being squeezed. */}
+      <div className={`relative flex items-start gap-2.5 rounded-[16px] border-[2.5px] border-ink py-3 pr-2 pl-3 ${t.done ? "bg-done" : t.missed ? "bg-blush" : "bg-white"} ${s.justDone === t.id ? "stamp-thud" : ""}`}>
         <Stamp key={s.burst} on={s.justDone === t.id} />
         {handle}
         <button
@@ -272,7 +332,8 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
         >
           <CheckIcon size={18} className="text-ink" />
         </button>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* pt lines the first line of the title up with the middle of the tick. */}
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5 pt-[6px]">
           {editing ? (
             <TitleEdit
               value={t.title}
@@ -282,21 +343,35 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
               className="text-[16px]"
             />
           ) : (
-            <span className={`text-[16px] leading-snug font-bold break-words ${t.done ? "text-muted line-through decoration-coral decoration-2" : t.missed ? "text-muted" : ""}`}>{t.title}</span>
+            <span className={`text-[16px] leading-[1.4] font-bold [overflow-wrap:anywhere] ${t.done ? "text-muted line-through decoration-coral decoration-2" : t.missed ? "text-muted" : ""}`}>{t.title}</span>
           )}
-          <span className="flex flex-wrap items-center gap-1.5">
-            {t.missed && (
-              <span className="flex items-center gap-1 rounded-full border-2 border-[#c2410c] bg-white px-2 py-0.5 text-[12px] font-extrabold text-[#c2410c]">
-                <CloseIcon size={11} strokeWidth={3.4} />
-                Missed
-              </span>
-            )}
-            {routine && <RepeatChip days={routine.days} />}
-            <GoalChip app={app} k={chunkySkin} task={t} />
-            {notes.length > 0 && !open && <span className="truncate text-[13px] text-muted">“{notes[notes.length - 1].text}”</span>}
-          </span>
+          {(t.missed || routine || t.goalId || t.joint) && (
+            <span className="flex flex-wrap items-center gap-1.5">
+              {t.missed && (
+                <span className="flex items-center gap-1 rounded-full border-2 border-[#c2410c] bg-white px-2 py-0.5 text-[12px] font-extrabold text-[#c2410c]">
+                  <CloseIcon size={11} strokeWidth={3.4} />
+                  Missed
+                </span>
+              )}
+              {/* Whose it is only needs saying when it's both of yours; each list is already one person's. */}
+              {t.joint && <JointChip app={app} />}
+              {routine && <RepeatChip days={routine.days} />}
+              <GoalChip app={app} k={chunkySkin} task={t} />
+            </span>
+          )}
+          {notes.length > 0 && !open && (
+            <button
+              type="button"
+              onClick={() => actions.toggleNote(t.id)}
+              aria-label={`Notes for ${t.title} (${notes.length})`}
+              className="flex min-w-0 items-center gap-1.5 self-start text-left text-[13px] leading-snug text-muted hover:text-ink"
+            >
+              <NoteIcon size={14} className="flex-none" />
+              {notes.length > 1 && <span className="flex-none font-extrabold">{notes.length}</span>}
+              <span className="line-clamp-1 [overflow-wrap:anywhere]">“{notes[notes.length - 1].text}”</span>
+            </button>
+          )}
         </span>
-        <Owners app={app} t={t} />
         <TaskMenu app={app} t={t} onEdit={() => setEditing(true)} onEditRepeat={() => setEditRepeat(true)} />
       </div>
       {routine && editRepeat && (
@@ -353,7 +428,6 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
     <MoreMenu
       label={`More for ${t.title}`}
       menuLabel={`Actions for ${t.title}`}
-      badge={count}
       items={
         locked
           ? [notesItem, { label: `${app.people.pa.name}'s to-do`, icon: <LockIcon size={18} />, run: () => actions.say(`Only ${app.people.pa.name} can change this one`), muted: true }]
@@ -462,7 +536,7 @@ export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Rea
  * and it notices a repeat in what's typed ("Read every day"): the button lights up with it, and the
  * to-do is saved as "Read", repeating every day. Picking a repeat by hand overrides what was spotted.
  */
-export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | null; placeholder: string }) {
+export function QuickAdd({ app, day, placeholder, id }: { app: TwoDo; day: string | null; placeholder: string; id?: string }) {
   const [v, setV] = useState("");
   // A repeat picked by hand; `undefined` means none picked, so one spotted in the text applies.
   const [picked, setPicked] = useState<number[] | null | undefined>(undefined);
@@ -473,6 +547,7 @@ export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | 
   const reset = () => {
     setV("");
     setPicked(undefined);
+    setJoint(false);
   };
   const add = () => {
     if (day && repeat) {
@@ -481,21 +556,20 @@ export function QuickAdd({ app, day, placeholder }: { app: TwoDo; day: string | 
   };
 
   return (
-    <div className="flex gap-2">
-      <label className="sr-only" htmlFor={`qa-${day ?? "week"}`}>{placeholder}</label>
-      <input
-        id={`qa-${day ?? "week"}`}
-        className="field min-h-12 min-w-0 flex-1"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && add()}
-        placeholder={placeholder}
-      />
-      <JointButton app={app} on={joint} onChange={setJoint} />
-      {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={!!spotted} />}
-      <button type="button" className="btn min-h-12 w-12 flex-none bg-coral p-0 text-white" onClick={add} aria-label={repeat ? `${placeholder}, repeating` : placeholder}>
-        <PlusIcon size={22} />
-      </button>
-    </div>
+    <AddField
+      id={id ?? `qa-${day ?? "week"}`}
+      label={placeholder}
+      value={v}
+      onChange={setV}
+      onAdd={add}
+      placeholder={placeholder}
+      addLabel={`${placeholder}${joint ? ", joint" : ""}${repeat ? ", repeating" : ""}`}
+      tools={
+        <>
+          <JointButton app={app} on={joint} onChange={setJoint} />
+          {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={!!spotted} />}
+        </>
+      }
+    />
   );
 }
