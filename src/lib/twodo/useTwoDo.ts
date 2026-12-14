@@ -391,6 +391,17 @@ export function useTwoDo() {
         ],
       })),
     ),
+    updateBucket: useMutation(api.plans.updateBucket).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const text = a.text?.trim();
+        const by = a.by ? idFor(r, a.by) : undefined;
+        const ticked = r.bucket.some((b) => b._id === a.id && b.done);
+        return {
+          bucket: r.bucket.map((b) => (b._id === a.id ? { ...b, ...(text ? { text } : {}), ...(by ? { by } : {}) } : b)),
+          ...(ticked && text ? { wins: r.wins.map((w) => (w.bucketId === a.id ? { ...w, text: `Bucket list: ${text}` } : w)) } : {}),
+        };
+      }),
+    ),
     toggleBucket: useMutation(api.plans.toggleBucket).withOptimisticUpdate((st, a) =>
       edit(st, (r) => ({ bucket: r.bucket.map((b) => (b._id === a.id ? { ...b, done: !b.done } : b)) })),
     ),
@@ -794,6 +805,19 @@ export function useTwoDo() {
     return true;
   };
 
+  /** Changes a bucket-list item's text or whose it is. An empty text keeps the old one. */
+  const updateBucket = (id: string, change: { text?: string; by?: Owner }) => {
+    if (isTemp(id)) return;
+    const item = Object.values(board.years).flatMap((y) => y.bucket).find((b) => b.id === id);
+    if (!item) return;
+    const text = change.text?.trim();
+    const fields = {
+      ...(text && text !== item.text ? { text } : {}),
+      ...(change.by && change.by !== item.by ? { by: change.by } : {}),
+    };
+    if (Object.keys(fields).length) run(m.updateBucket({ id: id as Id<"bucket">, ...fields }));
+  };
+
   const toggleBucket = (year: number, id: string) => {
     const item = yearPlan(year).bucket.find((b) => b.id === id);
     if (!item || isTemp(id)) return;
@@ -956,7 +980,7 @@ export function useTwoDo() {
       toggle, setDay, assign, remove, renameTask, addTask, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
       stepWeek, goToday, showWeek, openWeek, openGoalTab,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
-      setWord, addBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
+      setWord, addBucket, updateBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
       addRoutine, setRoutineDays, stopRoutine, setName, uploadPhoto, removePhoto,
       /** Shows a short message in the toast. */
       say,

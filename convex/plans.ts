@@ -28,6 +28,29 @@ export const addBucket = mutation({
   },
 });
 
+/**
+ * Edits a bucket-list item's text or whose it is. An empty text is ignored, so the old one stays.
+ * A ticked item's win follows along: renamed with it, and credited to the new owner.
+ */
+export const updateBucket = mutation({
+  args: { id: v.id("bucket"), text: v.optional(v.string()), by: v.optional(vOwnerArg) },
+  handler: async (ctx, args) => {
+    const m = await requireMember(ctx);
+    const item = await own(ctx, m, "bucket", args.id);
+    const text = args.text === undefined ? "" : clean(args.text);
+    const change = { ...(text ? { text } : {}), ...(args.by ? { by: resolveOwner(m, args.by) } : {}) };
+    if (!change.text && !change.by) return;
+    await ctx.db.patch("bucket", item._id, change);
+    if (!item.done) return;
+    // Only a change of owner re-credits the win, so renaming a shared item doesn't hand it to the editor.
+    const win = { ...(change.text ? { text: `Bucket list: ${change.text}` } : {}), ...(change.by ? { by: personFor(m, change.by) } : {}) };
+    const wins = await ctx.db.query("wins").withIndex("by_board", (q) => q.eq("boardId", m.boardId)).collect();
+    for (const w of wins) {
+      if (w.bucketId === item._id) await ctx.db.patch("wins", w._id, win);
+    }
+  },
+});
+
 /** Ticking a bucket-list item logs a win; unticking takes it back. */
 export const toggleBucket = mutation({
   args: { id: v.id("bucket"), today: v.string() },
