@@ -334,6 +334,27 @@ describe("shared board", () => {
     expect(view.wins).toHaveLength(0);
   });
 
+  test("editing a bucket-list item renames it and its win, and can change whose it is", async () => {
+    const { ada, tolu } = await pair();
+    await ada.mutation(api.plans.addBucket, { year: 2026, text: "Half marathon", by: "both" });
+    let view = await load(ada);
+    const id = view.bucket[0]._id;
+    await tolu.mutation(api.plans.toggleBucket, { id, today });
+    const credited = (await load(ada)).wins[0].by;
+
+    await ada.mutation(api.plans.updateBucket, { id, text: "  Full marathon " });
+    await ada.mutation(api.plans.updateBucket, { id, text: "   " });
+    view = await load(tolu);
+    expect(view.bucket[0]).toMatchObject({ text: "Full marathon", by: "both", done: true });
+    // Renaming alone keeps the win credited to whoever ticked it.
+    expect(view.wins).toEqual([expect.objectContaining({ text: "Bucket list: Full marathon", by: credited })]);
+
+    await ada.mutation(api.plans.updateBucket, { id, by: "me" });
+    view = await load(ada);
+    expect(view.bucket[0].by).toBe(view.me.id);
+    expect(view.wins[0].by).toBe(view.me.id);
+  });
+
   test("carrying a goal copies its open steps into next January", async () => {
     const { ada } = await pair();
     await ada.mutation(api.goals.add, { month: "2026-11", title: "Learn Rust", by: "me" });

@@ -24,6 +24,7 @@ import { Stamp } from "../Stamp";
 import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { WORDS, type Skin } from "./skin";
 import { Face } from "../Face";
+import { TitleEdit } from "../TitleEdit";
 
 type P = { app: TwoDo; k: Skin };
 
@@ -233,7 +234,14 @@ export function OwnerAvatar({ app, k, by, small }: P & { by: Owner; small?: bool
  * Who something belongs to: you, your partner or both. Until your partner has joined the board there
  * is no one to give it to, so their option waits (the server would turn it down) and says why.
  */
-function OwnerPicker({ app, k, value, onChange, label }: P & { value: Owner; onChange: (o: Owner) => void; label: string }) {
+function OwnerPicker({
+  app,
+  k,
+  value,
+  onChange,
+  label,
+  compact,
+}: P & { value: Owner; onChange: (o: Owner) => void; label: string; /** Just the faces, for a tight row. */ compact?: boolean }) {
   const pa = app.people.pa.name;
   const waiting = app.s.holders < 2;
   const short: Record<Owner, string> = { me: "You", pa, both: "Both" };
@@ -248,6 +256,18 @@ function OwnerPicker({ app, k, value, onChange, label }: P & { value: Owner; onC
     muted: id === "pa" && waiting,
     run: () => (id === "pa" && waiting ? app.actions.say(`${pa} hasn't joined yet. Share your board key first.`) : onChange(id)),
   }));
+
+  if (compact)
+    return (
+      <MoreMenu
+        label={`${label} ${short[value]}. Change it`}
+        menuLabel={label}
+        items={items}
+        triggerClassName="flex min-h-10 flex-none items-center rounded-full p-1 hover:bg-line/60 aria-expanded:bg-line/60"
+      >
+        <OwnerAvatar app={app} k={k} by={value} small />
+      </MoreMenu>
+    );
 
   // One chip showing whose it is (faces and name); tapping it opens the three choices.
   return (
@@ -377,6 +397,7 @@ function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
     opened.current = true;
     setEditing(false);
   };
+  const typing = editing || !word;
   const save = () => {
     const next = draft.trim().replace(/\s+/g, " ");
     if (!next) return actions.say("Write a word first");
@@ -386,9 +407,10 @@ function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
 
   return (
     // A wide banner across the top of the year: the word on the left, what it's for beside it, and
-    // Edit in the corner. On phones the two stack.
+    // Edit in the corner. The two stack until the card is wide enough (lg) to give the word, or the
+    // field it's typed in, real room beside the text; narrower, the word broke mid-letter.
     <section
-      className="relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-[26px] bg-butter p-5 sm:p-6 md:flex-row md:items-center md:gap-10 md:pr-36"
+      className={`relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-[26px] bg-butter p-5 sm:p-6 lg:flex-row lg:items-center lg:gap-10 ${typing ? "" : "lg:pr-36"}`}
       aria-labelledby={`${k.id}-word-h`}
     >
       {/* A soft sun in the corner, for a little warmth. */}
@@ -407,11 +429,12 @@ function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
         </button>
       )}
 
-      <div className={`relative flex min-w-0 flex-col gap-1 ${editing || !word ? "md:flex-1" : ""}`}>
+      {/* Side by side, the word (or its field) takes the room and the text beside it keeps to 420px. */}
+      <div className="relative flex min-w-0 flex-col gap-1 lg:flex-1">
         <h2 id={`${k.id}-word-h`} className={`m-0 ${k.label} !text-coral`}>word for {year}</h2>
         {!editing && word ? (
-          // On phones Edit sits in the corner above, so the word starts just below it.
-          <div className="max-md:pt-2.5">
+          // While stacked, Edit sits in the corner above, so the word starts just below it.
+          <div className="max-lg:pt-2.5">
             <p className="m-0 font-display text-[40px] leading-[1.05] font-bold tracking-tight break-words sm:text-[48px]">{word}</p>
             {/* Tall enough for the wave's dips and the line's thickness (y 1.75–14.25), so nothing is clipped. */}
             <svg viewBox="0 0 160 16" preserveAspectRatio="none" aria-hidden="true" className="mt-1 h-4 w-[min(100%,220px)] overflow-visible">
@@ -452,7 +475,9 @@ function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
         )}
       </div>
 
-      <p className={`relative m-0 max-w-[420px] text-[15px] ${k.muted} md:border-l-2 md:border-sun/60 md:pl-6`}>
+      <p
+        className={`relative m-0 max-w-[420px] text-[15px] ${k.muted} lg:flex-none lg:basis-[min(420px,40%)] lg:border-l-2 lg:border-sun/60 lg:pl-6`}
+      >
         The idea you want to steer {year} by. It shows at the top of every month.
       </p>
     </section>
@@ -461,9 +486,13 @@ function WordCard({ app, k, year, word }: P & { year: number; word: string }) {
 
 type BucketItem = ReturnType<TwoDo["goal"]["yearPlan"]>["bucket"][number];
 
-/** One thing on the bucket list: a small tick, the text, whose it is, and delete on hover. */
+/**
+ * One thing on the bucket list: a small tick, the text, whose it is (tap the faces to change it),
+ * and a "⋯" menu to edit or delete it. Editing turns the text into a field in place.
+ */
 function BucketRow({ app, k, year, item: b }: P & { year: number; item: BucketItem }) {
   const { actions } = app;
+  const [editing, setEditing] = useState(false);
   return (
     <li className={`group relative flex min-h-12 items-center gap-3 border-b border-line py-1.5 ${app.s.justDone === b.id ? "stamp-thud" : ""}`}>
       <Stamp key={app.s.burst} on={app.s.justDone === b.id} />
@@ -476,16 +505,23 @@ function BucketRow({ app, k, year, item: b }: P & { year: number; item: BucketIt
       >
         <CheckIcon size={16} className="text-ink" />
       </button>
-      <span className={`min-w-0 flex-1 leading-snug break-words [overflow-wrap:anywhere] ${k.strong} ${b.done ? k.doneText : ""}`}>{b.text}</span>
-      <OwnerAvatar app={app} k={k} by={b.by} small />
-      <button
-        type="button"
-        className={`${k.icon} size-8 flex-none sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100`}
-        onClick={() => actions.removeBucket(year, b.id)}
-        aria-label={`Delete ${b.text}`}
-      >
-        {k.icons.close(16)}
-      </button>
+      {editing ? (
+        <span className="min-w-0 flex-1">
+          <TitleEdit value={b.text} label="Bucket-list item" onSave={(text) => actions.updateBucket(b.id, { text })} onClose={() => setEditing(false)} className="text-[15px]" />
+        </span>
+      ) : (
+        <span className={`min-w-0 flex-1 leading-snug break-words [overflow-wrap:anywhere] ${k.strong} ${b.done ? k.doneText : ""}`}>{b.text}</span>
+      )}
+      <OwnerPicker app={app} k={k} value={b.by} onChange={(by) => actions.updateBucket(b.id, { by })} label={`Whose is ${b.text}?`} compact />
+      <MoreMenu
+        label={`More for ${b.text}`}
+        menuLabel={`Actions for ${b.text}`}
+        triggerClassName={`${k.icon} size-8 flex-none text-[18px] font-bold sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 aria-expanded:opacity-100`}
+        items={[
+          { label: "Edit", icon: k.icons.edit(18), run: () => setEditing(true) },
+          { label: "Delete", icon: <TrashIcon size={18} />, run: () => actions.removeBucket(year, b.id), danger: true },
+        ]}
+      />
     </li>
   );
 }
