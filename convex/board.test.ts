@@ -169,6 +169,38 @@ describe("shared board", () => {
     expect(view.wins).toHaveLength(0);
   });
 
+  test("a month holds as many goals as you like, and carrying one into a busy January still works", async () => {
+    const { ada } = await pair();
+    for (let i = 1; i <= 12; i++) await ada.mutation(api.goals.add, { month: "2027-01", title: `Goal ${i}`, by: "me" });
+    let goals = (await load(ada)).goals;
+    expect(goals).toHaveLength(12);
+    expect(goals.map((g) => g.priority)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+
+    await ada.mutation(api.goals.add, { month: "2026-12", title: "Unfinished", by: "me" });
+    const open = (await load(ada)).goals.find((g) => g.month === "2026-12")!;
+    expect(await ada.mutation(api.goals.carry, { id: open._id })).toBe("2027-01");
+    goals = (await load(ada)).goals.filter((g) => g.month === "2027-01");
+    expect(goals).toHaveLength(13);
+    expect(goals.find((g) => g.title === "Unfinished")?.priority).toBe(13);
+  });
+
+  test("logging an unplanned to-do saves it done; restoring it makes it an ordinary to-do", async () => {
+    const { ada, tolu } = await pair();
+    await ada.mutation(api.tasks.log, { title: "  Fixed the leaking tap ", day: today, week, doneOn: "Thu, Nov 19" });
+    await ada.mutation(api.tasks.log, { title: "   ", day: today, week, doneOn: "Thu, Nov 19" });
+    const [t] = (await load(tolu)).tasks;
+    expect((await load(tolu)).tasks).toHaveLength(1);
+    expect(t).toMatchObject({ title: "Fixed the leaking tap", day: today, week, done: true, doneOn: "Thu, Nov 19", unplanned: true });
+    expect(typeof t.seq).toBe("number");
+
+    // Only the person who logged it can change it.
+    await expect(tolu.mutation(api.tasks.setDay, { id: t._id, day: null, week })).rejects.toThrow();
+    await ada.mutation(api.tasks.setDay, { id: t._id, day: null, week });
+    const back = (await load(ada)).tasks[0];
+    expect(back).toMatchObject({ done: false, day: null, week });
+    expect(back.unplanned).toBeUndefined();
+  });
+
   test("marking a to-do missed unticks it and reopens its goal; ticking or moving it clears missed", async () => {
     const { ada } = await pair();
     await ada.mutation(api.goals.add, { month: "2026-11", title: "Run", by: "me" });
@@ -273,18 +305,18 @@ describe("shared board", () => {
     expect((await load(tolu)).tasks[0].notes.map((n) => n.text)).toEqual(["Bread"]);
   });
 
-  test("a month holds eight goals, and moving swaps priorities", async () => {
+  test("moving swaps priorities, and deleting closes the gap", async () => {
     const { ada } = await pair();
     for (const title of ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) await ada.mutation(api.goals.add, { month: "2026-11", title, by: "both" });
     let goals = (await load(ada)).goals.sort((a, b) => a.priority - b.priority);
-    expect(goals.map((g) => g.title)).toEqual(["A", "B", "C", "D", "E", "F", "G", "H"]);
+    expect(goals.map((g) => g.title)).toEqual(["A", "B", "C", "D", "E", "F", "G", "H", "I"]);
     await ada.mutation(api.goals.move, { id: goals[0]._id, dir: 1 });
     goals = (await load(ada)).goals.sort((a, b) => a.priority - b.priority);
     expect(goals.map((g) => g.title).slice(0, 3)).toEqual(["B", "A", "C"]);
     await ada.mutation(api.goals.remove, { id: goals[0]._id });
     goals = (await load(ada)).goals.sort((a, b) => a.priority - b.priority);
     expect(goals.map((g) => [g.title, g.priority]).slice(0, 3)).toEqual([["A", 1], ["C", 2], ["D", 3]]);
-    expect(goals).toHaveLength(7);
+    expect(goals).toHaveLength(8);
   });
 
   test("the landing page's goal lands with its steps in this week, once", async () => {

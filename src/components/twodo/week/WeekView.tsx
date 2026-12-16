@@ -7,11 +7,12 @@ import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { useDockBottom } from "@/lib/twodo/useDockBottom";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { ChevronIcon, RepeatIcon, SinkDoneIcon, StarIcon, TargetIcon } from "../icons";
+import { CheckIcon, ChevronIcon, CloseIcon, RepeatIcon, SinkDoneIcon, SparkIcon, StarIcon, TargetIcon } from "../icons";
 import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
-import { CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
+import { AddField, CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
 import { SortableList } from "./Sortable";
 import { WhoFilter, type WhoShown } from "../WhoFilter";
+import { Face } from "../Face";
 
 /**
  * The "This week" page, a coach for two. The week and the day sit on a band painted for the time
@@ -104,6 +105,8 @@ export function WeekView({ app }: { app: TwoDo }) {
 
         <LaterThisWeek app={app} />
 
+        <Unplanned app={app} />
+
         <div className="hidden lg:block">
           <Streaks app={app} />
         </div>
@@ -146,6 +149,68 @@ function LaterThisWeek({ app }: { app: TwoDo }) {
         <p className="m-0 text-center text-[15px] font-bold text-[#085041]">
           {backlog.length === 0 ? "Everything’s on a day. Nice." : show === "me" ? "Nothing of yours waiting. Nice." : `Nothing of ${people.pa.name}’s waiting.`}
         </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Things that came up and got done without being planned: one logged here is saved as done on the
+ * chosen day. They stay out of the lists and rings, which show how the plan went, and go to the
+ * done pile marked "unplanned".
+ */
+export function Unplanned({ app }: { app: TwoDo }) {
+  const { sel, dayUnplanned, people, actions } = app;
+  const [text, setText] = useState("");
+  const future = sel.id > app.today;
+  const on = sel.isToday ? "today" : `on ${sel.long}`;
+  const log = () => actions.logUnplanned(text, sel.id) && setText("");
+
+  return (
+    <section className="relative flex flex-col gap-3 rounded-[24px] bg-blush p-5 pt-6" aria-labelledby="week-unplanned">
+      <TileIcon className="bg-coral"><SparkIcon size={18} /></TileIcon>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id="week-unplanned" className="m-0 text-[22px] font-bold">Unplanned, but done</h2>
+        {dayUnplanned.length > 0 && <span className="rounded-full bg-white px-2.5 py-px text-[13px] font-extrabold">{dayUnplanned.length}</span>}
+      </div>
+      {future ? (
+        <p className="m-0 text-[15px] font-bold text-muted">Come back on {sel.long} to log what came up.</p>
+      ) : (
+        <AddField
+          id={`unplanned-${sel.id}`}
+          label={`Log something you did ${on} that wasn't planned`}
+          value={text}
+          onChange={setText}
+          onAdd={log}
+          placeholder={sel.isToday ? "What did you just do?" : "What came up that day?"}
+          addLabel={`Log it as done ${on}`}
+        />
+      )}
+      {dayUnplanned.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {dayUnplanned.map((t) => {
+            const who = people[t.by];
+            return (
+              <li key={t.id} className="flex items-center gap-2.5 rounded-[16px] border-2 border-ink bg-white py-2 pr-1.5 pl-2.5">
+                <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full border-2 border-ink bg-mint">
+                  <CheckIcon size={14} strokeWidth={3.6} className="text-ink" />
+                </span>
+                <span className="min-w-0 flex-1 text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{t.title}</span>
+                {app.s.holders >= 2 && <Face person={who} className={`av !size-7 flex-none !text-[12px] ${t.by === "pa" ? "pa" : ""}`} title={who.name} />}
+                {app.canChange(t) ? (
+                  <button type="button" className="icon-btn size-8 flex-none" onClick={() => actions.remove(t.id)} aria-label={`Delete ${t.title}`}>
+                    <CloseIcon size={16} />
+                  </button>
+                ) : (
+                  <span className="w-1 flex-none" />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!future && dayUnplanned.length === 0 && (
+        <p className="m-0 text-center text-[14px] font-bold text-muted">Fixed a leak? Helped a friend out? Log it here so it counts.</p>
       )}
     </section>
   );

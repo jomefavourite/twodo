@@ -12,7 +12,8 @@ import { RoutinesManager } from "../week/Routines";
 import { NotificationSettings } from "./NotificationSettings";
 
 /** The day a to-do was ticked, from the moment it was done (or its planned day for older ones). */
-const doneDay = (t: Task) => (t.seq ? iso(new Date(t.seq)) : t.day);
+// A logged unplanned to-do counts on the day it was done, which may be before it was logged.
+const doneDay = (t: Task) => (t.unplanned && t.day ? t.day : t.seq ? iso(new Date(t.seq)) : t.day);
 
 /**
  * Your profile: who you are on the board and who you share it with, a few numbers on how it's going,

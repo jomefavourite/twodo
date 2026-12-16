@@ -18,6 +18,7 @@ export const copy = {
     own: "That's the key to your own board. Ask your partner for theirs.",
   },
   planned: (day: string) => `Planned for ${day}`,
+  unplannedLogged: "Logged. That counts too.",
   holdersLine: (h: number, pa: string) => (h >= 2 ? "2 of 2 holders · sealed" : `1 of 2 · waiting on ${pa}`),
   streakHint: (cleared: boolean, left: number) =>
     cleared ? "Today's done. Streak safe, go rest." : `${left} left today to keep the streak alive.`,
