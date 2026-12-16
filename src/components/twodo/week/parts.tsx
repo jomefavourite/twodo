@@ -5,12 +5,15 @@ import { isFor, type Task, type Who } from "@/lib/twodo/data";
 import { monthKey } from "@/lib/twodo/dates";
 import { goalNudges, type Nudge, type NudgeAction } from "@/lib/twodo/nudges";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, CloseIcon, FlameIcon, LockIcon, NoteIcon, PencilIcon, PeopleIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
+import { CalendarIcon, CheckIcon, ClockIcon, CloseIcon, FlameIcon, LockIcon, NoteIcon, PencilIcon, PeopleIcon, PlusIcon, RepeatIcon, TargetIcon, TrashIcon, UndoIcon } from "../icons";
 import { GoalChip } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
 import { NotesPanel } from "../chunky/TaskNotes";
-import { DAY_NAMES, parseRepeat, weekdayIndex } from "@/lib/twodo/repeat";
+import { DAY_NAMES, weekdayIndex } from "@/lib/twodo/repeat";
+import { parseWhen, whenLabel } from "@/lib/twodo/time";
+import type { When } from "@/lib/twodo/data";
 import { RepeatButton, RepeatChip, RepeatOptions } from "./Repeat";
+import { CalendarPanel, TimeButton, TimeChip, TimePanel } from "./Time";
 import { MoreMenu } from "../MoreMenu";
 import { Stamp } from "../Stamp";
 import { Face } from "../Face";
@@ -217,7 +220,7 @@ export function AddField({
   addLabel: string;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="relative flex min-w-0 items-center gap-2">
       <div className="field flex min-h-12 min-w-0 flex-1 items-center gap-0.5 !pr-1.5 focus-within:!border-coral">
         <label className="sr-only" htmlFor={id}>{label}</label>
         <input
@@ -265,6 +268,9 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
   const routine = app.routineOf(t);
   const [editRepeat, setEditRepeat] = useState(false);
   const [editing, setEditing] = useState(false);
+  // The panel open under the row, if any: its time, or adding it to a calendar.
+  const [panel, setPanel] = useState<"time" | "calendar" | null>(null);
+  const when = t.time ? { time: t.time, minutes: t.minutes } : null;
   return (
     <div className="flex flex-col gap-2">
       {/* Top-aligned, so a long title wraps into a paragraph beside the tick instead of being squeezed. */}
@@ -293,8 +299,15 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
           ) : (
             <span className={`text-[16px] leading-[1.4] font-bold [overflow-wrap:anywhere] ${t.done ? "text-muted line-through decoration-coral decoration-2" : t.missed ? "text-muted" : ""}`}>{t.title}</span>
           )}
-          {(t.missed || routine || t.goalId || t.joint) && (
+          {(when || t.missed || routine || t.goalId || t.joint) && (
             <span className="flex flex-wrap items-center gap-1.5">
+              {when && (
+                <TimeChip
+                  when={when}
+                  onClick={locked ? undefined : () => setPanel((p) => (p === "time" ? null : "time"))}
+                  label={`At ${whenLabel(when)}. Change the time`}
+                />
+              )}
               {t.missed && (
                 <span className="flex items-center gap-1 rounded-full border-2 border-[#c2410c] bg-white px-2 py-0.5 text-[12px] font-extrabold text-[#c2410c]">
                   <CloseIcon size={11} strokeWidth={3.4} />
@@ -320,8 +333,10 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
             </button>
           )}
         </span>
-        <TaskMenu app={app} t={t} onEdit={() => setEditing(true)} onEditRepeat={() => setEditRepeat(true)} />
+        <TaskMenu app={app} t={t} onEdit={() => setEditing(true)} onEditRepeat={() => setEditRepeat(true)} onPanel={setPanel} />
       </div>
+      {panel === "time" && <TimePanel app={app} t={t} onClose={() => setPanel(null)} />}
+      {panel === "calendar" && <CalendarPanel app={app} t={t} onClose={() => setPanel(null)} />}
       {routine && editRepeat && (
         <div className="flex flex-col gap-2 rounded-[16px] border-2 border-ink bg-white p-2" role="menu" aria-label={`How ${t.title} repeats`}>
           <span className="px-2 pt-1 text-[14px] font-bold text-muted">
@@ -352,7 +367,19 @@ export function TaskRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Reac
  * The "⋯" menu on a to-do: edit, notes, mark as missed (once its day has come), back to later, delete. A repeating to-do's copy instead offers to
  * change how it repeats, skip just this day, or stop repeating (ticked days stay in the archive).
  */
-function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdit: () => void; onEditRepeat: () => void }) {
+function TaskMenu({
+  app,
+  t,
+  onEdit,
+  onEditRepeat,
+  onPanel,
+}: {
+  app: TwoDo;
+  t: Task;
+  onEdit: () => void;
+  onEditRepeat: () => void;
+  onPanel: (panel: "time" | "calendar") => void;
+}) {
   const { actions } = app;
   const locked = !app.canChange(t);
   const count = t.notes?.length ?? 0;
@@ -360,6 +387,8 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
   const routine = app.routineOf(t);
   const notesItem = { label: notesOpen ? "Hide notes" : count ? `Notes (${count})` : "Add a note", icon: <NoteIcon size={18} />, run: () => actions.toggleNote(t.id) };
   const editItem = { label: "Edit", icon: <PencilIcon size={18} />, run: onEdit };
+  const timeItem = { label: t.time ? "Change time" : "Set a time", icon: <ClockIcon size={18} />, run: () => onPanel("time") };
+  const calendarItem = { label: "Add to calendar", icon: <CalendarIcon size={18} />, run: () => onPanel("calendar") };
   const skipLabel = t.day === app.today ? "Skip today" : t.day ? `Skip ${DAY_NAMES[weekdayIndex(t.day)]}` : "Skip this one";
   // A day can only be missed once it has come: today or earlier.
   const missedItem = t.missed
@@ -378,11 +407,13 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
       menuLabel={`Actions for ${t.title}`}
       items={
         locked
-          ? [notesItem, { label: `${app.people.pa.name}'s to-do`, icon: <LockIcon size={18} />, run: () => actions.say(`Only ${app.people.pa.name} can change this one`), muted: true }]
+          ? [notesItem, calendarItem, { label: `${app.people.pa.name}'s to-do`, icon: <LockIcon size={18} />, run: () => actions.say(`Only ${app.people.pa.name} can change this one`), muted: true }]
           : routine
           ? [
               editItem,
+              timeItem,
               notesItem,
+              calendarItem,
               ...missedItem,
               ...jointItem,
               { label: "Change repeat", icon: <RepeatIcon size={18} />, run: onEditRepeat },
@@ -391,7 +422,9 @@ function TaskMenu({ app, t, onEdit, onEditRepeat }: { app: TwoDo; t: Task; onEdi
             ]
           : [
               editItem,
+              timeItem,
               notesItem,
+              calendarItem,
               ...missedItem,
               ...jointItem,
               { label: "Move to later this week", icon: <UndoIcon size={18} />, run: () => actions.setDay(t.id, null) },
@@ -480,27 +513,33 @@ export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Rea
 }
 
 /**
- * A field that adds a to-do, with its own draft text. For a day's list it also has a repeat button,
- * and it notices a repeat in what's typed ("Read every day"): the button lights up with it, and the
- * to-do is saved as "Read", repeating every day. Picking a repeat by hand overrides what was spotted.
+ * A field that adds a to-do, with its own draft text. For a day's list it also has a time button and
+ * a repeat button, and it notices a time or a repeat at the end of what's typed ("Gym at 7am every
+ * weekday"): the buttons light up with them, and the to-do is saved as "Gym", at 7 AM on weekdays.
+ * Picking a time or a repeat by hand overrides what was spotted.
  */
 export function QuickAdd({ app, day, placeholder, id }: { app: TwoDo; day: string | null; placeholder: string; id?: string }) {
   const [v, setV] = useState("");
-  // A repeat picked by hand; `undefined` means none picked, so one spotted in the text applies.
+  // A repeat and a time picked by hand; `undefined` means none picked, so one spotted in the text applies.
   const [picked, setPicked] = useState<number[] | null | undefined>(undefined);
+  const [pickedTime, setPickedTime] = useState<When | null | undefined>(undefined);
   const [joint, setJoint] = useState(false);
-  const spotted = day && picked === undefined ? parseRepeat(v) : null;
+  // Only a day's list looks for "every day" or "at 7am" in what's typed.
+  const spotted = day ? parseWhen(v, { repeat: picked === undefined, time: pickedTime === undefined }) : null;
   const repeat = picked === undefined ? (spotted?.days ?? null) : picked;
+  const when = pickedTime === undefined ? (spotted?.when ?? null) : pickedTime;
+  const title = spotted ? spotted.title : v;
 
   const reset = () => {
     setV("");
     setPicked(undefined);
+    setPickedTime(undefined);
     setJoint(false);
   };
   const add = () => {
     if (day && repeat) {
-      if (app.actions.addRoutine(spotted ? spotted.title : v, repeat, day, joint)) reset();
-    } else if (app.actions.addTask(v, day, joint)) reset();
+      if (app.actions.addRoutine(title, repeat, day, joint, when)) reset();
+    } else if (app.actions.addTask(title, day, joint, when)) reset();
   };
 
   return (
@@ -511,11 +550,12 @@ export function QuickAdd({ app, day, placeholder, id }: { app: TwoDo; day: strin
       onChange={setV}
       onAdd={add}
       placeholder={placeholder}
-      addLabel={`${placeholder}${joint ? ", joint" : ""}${repeat ? ", repeating" : ""}`}
+      addLabel={`${placeholder}${joint ? ", joint" : ""}${repeat ? ", repeating" : ""}${when ? `, at ${whenLabel(when)}` : ""}`}
       tools={
         <>
           <JointButton app={app} on={joint} onChange={setJoint} />
-          {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={!!spotted} />}
+          {day && <TimeButton value={when} onChange={setPickedTime} auto={pickedTime === undefined && !!spotted?.when} />}
+          {day && <RepeatButton day={day} value={repeat} onChange={setPicked} auto={picked === undefined && !!spotted?.days} />}
         </>
       }
     />

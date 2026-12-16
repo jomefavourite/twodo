@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { changeableRoutine, clean, requireMember } from "./lib";
+import { changeableRoutine, clean, cleanWhen, requireMember, vWhen } from "./lib";
 import { notifyPartner } from "./push";
 
 /*
@@ -52,6 +52,7 @@ async function fill(ctx: MutationCtx, routine: Doc<"routines">, week: string) {
       notes: [],
       routineId: routine._id,
       ...(routine.joint ? { joint: true } : {}),
+      ...(routine.time ? { time: routine.time, minutes: routine.minutes } : {}),
     });
   }
 }
@@ -67,11 +68,12 @@ export async function openCopiesFrom(ctx: MutationCtx, routineId: Id<"routines">
 
 /** Starts a repeating to-do for the caller (`joint`: for both of you), from `start`, and makes its copies for that week. */
 export const add = mutation({
-  args: { title: v.string(), days: vDays, start: v.string(), joint: v.optional(v.boolean()) },
+  args: { title: v.string(), days: vDays, start: v.string(), joint: v.optional(v.boolean()), ...vWhen },
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
     const title = clean(args.title);
     if (!title) return null;
+    const when = cleanWhen(args.time, args.minutes);
     const id = await ctx.db.insert("routines", {
       boardId: m.boardId,
       title,
@@ -80,6 +82,7 @@ export const add = mutation({
       start: args.start,
       skipped: [],
       ...(args.joint ? { joint: true } : {}),
+      ...(when.time ? when : {}),
     });
     const routine = (await ctx.db.get("routines", id))!;
     await fill(ctx, routine, mondayOf(args.start));
@@ -147,6 +150,14 @@ export async function renameRoutine(ctx: MutationCtx, routineId: Id<"routines">,
   for (const t of await openCopiesFrom(ctx, r._id, today)) {
     if (t.title !== title) await ctx.db.patch("tasks", t._id, { title });
   }
+}
+
+/** Gives a routine a new time (or none), and its copies from `today` on that aren't ticked yet. */
+export async function retimeRoutine(ctx: MutationCtx, routineId: Id<"routines">, when: { time?: string; minutes?: number }, today: string) {
+  const r = await ctx.db.get("routines", routineId);
+  if (!r) return;
+  await ctx.db.patch("routines", r._id, when);
+  for (const t of await openCopiesFrom(ctx, r._id, today)) await ctx.db.patch("tasks", t._id, when);
 }
 
 /** Remembers that a routine's copy for `day` was deleted or moved, so it isn't made again. */

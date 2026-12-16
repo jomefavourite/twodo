@@ -10,12 +10,17 @@
 
 import type * as auth from "../auth.js";
 import type * as boards from "../boards.js";
+import type * as calendar from "../calendar.js";
+import type * as crons from "../crons.js";
 import type * as goals from "../goals.js";
+import type * as http from "../http.js";
+import type * as ics from "../ics.js";
 import type * as lib from "../lib.js";
 import type * as plans from "../plans.js";
 import type * as profile from "../profile.js";
 import type * as push from "../push.js";
 import type * as pushNode from "../pushNode.js";
+import type * as reminders from "../reminders.js";
 import type * as routines from "../routines.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
@@ -29,12 +34,17 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   boards: typeof boards;
+  calendar: typeof calendar;
+  crons: typeof crons;
   goals: typeof goals;
+  http: typeof http;
+  ics: typeof ics;
   lib: typeof lib;
   plans: typeof plans;
   profile: typeof profile;
   push: typeof push;
   pushNode: typeof pushNode;
+  reminders: typeof reminders;
   routines: typeof routines;
   tasks: typeof tasks;
   users: typeof users;

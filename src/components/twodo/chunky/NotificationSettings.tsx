@@ -6,8 +6,18 @@ import { api } from "../../../../convex/_generated/api";
 import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { currentSubscription, pushSupport, subscribeDevice, type PushSupport } from "@/lib/twodo/push";
 
+/** How long before a timed to-do its reminder comes, in minutes (convex/reminders.ts LEADS). */
+const LEADS = [
+  [0, "At the time"],
+  [5, "5 min"],
+  [10, "10 min"],
+  [15, "15 min"],
+  [30, "30 min"],
+  [60, "1 hr"],
+] as const;
+
 /**
- * Push notifications about your partner, in the profile: turn them on or off for this device, and
+ * Push notifications, in the profile: reminders before your timed to-dos, and news about your partner: turn them on or off for this device, and
  * pick which ones you get (they apply on every device you've turned them on). See convex/push.ts.
  */
 export function NotificationSettings({ app }: { app: TwoDo }) {
@@ -17,6 +27,10 @@ export function NotificationSettings({ app }: { app: TwoDo }) {
   const setNotify = useMutation(api.push.setNotify).withOptimisticUpdate((st, a) => {
     const cur = st.getQuery(api.push.settings, {});
     if (cur) st.setQuery(api.push.settings, {}, { ...cur, notify: { ...cur.notify, [a.kind]: a.on } });
+  });
+  const setLead = useMutation(api.push.setLead).withOptimisticUpdate((st, a) => {
+    const cur = st.getQuery(api.push.settings, {});
+    if (cur) st.setQuery(api.push.settings, {}, { ...cur, lead: a.minutes });
   });
   const pa = app.people.pa.name;
 
@@ -82,7 +96,7 @@ export function NotificationSettings({ app }: { app: TwoDo }) {
   return (
     <section aria-labelledby="notify-h" className="flex flex-col gap-3">
       <div>
-        <span className="font-hand text-[20px] leading-none font-bold text-coral">keep up with {pa}</span>
+        <span className="font-hand text-[20px] leading-none font-bold text-coral">on time, and in step with {pa}</span>
         <h2 id="notify-h" className="m-0 text-[24px] font-bold">Notifications</h2>
       </div>
       <div className="flex flex-col gap-3 rounded-[18px] border-2 border-line bg-white p-4">
@@ -101,6 +115,23 @@ export function NotificationSettings({ app }: { app: TwoDo }) {
         </div>
         {settings && (
           <div className="flex flex-col gap-1 border-t-2 border-line pt-2" role="group" aria-label="Which notifications you get">
+            <Switch label="Before my to-dos with a time" on={settings.notify.remind} onChange={(v) => setNotify({ kind: "remind", on: v })} />
+            {settings.notify.remind && (
+              <div className="flex flex-wrap gap-1.5 px-1 pb-2" role="radiogroup" aria-label="How long before">
+                {LEADS.map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.lead === m}
+                    onClick={() => setLead({ minutes: m })}
+                    className="rounded-full border-2 border-line bg-white px-2.5 py-1 text-[13px] font-extrabold hover:border-ink aria-checked:border-ink aria-checked:bg-ink aria-checked:text-white"
+                  >
+                    {m ? `${label} before` : label}
+                  </button>
+                ))}
+              </div>
+            )}
             <Switch label={`When ${pa} adds a to-do`} on={settings.notify.added} onChange={(v) => setNotify({ kind: "added", on: v })} />
             <Switch label={`When ${pa} finishes a to-do`} on={settings.notify.done} onChange={(v) => setNotify({ kind: "done", on: v })} />
           </div>

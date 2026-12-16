@@ -7,7 +7,8 @@ import type { TwoDo } from "@/lib/twodo/useTwoDo";
 import { useDockBottom } from "@/lib/twodo/useDockBottom";
 import { splitBacklog, WeekNav } from "../goals/GoalScreens";
 import { chunkySkin } from "../chunky/goalSkin";
-import { CheckIcon, ChevronIcon, CloseIcon, RepeatIcon, SinkDoneIcon, SparkIcon, StarIcon, TargetIcon } from "../icons";
+import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, RepeatIcon, SinkDoneIcon, SparkIcon, StarIcon, TargetIcon } from "../icons";
+import { byTime } from "@/lib/twodo/time";
 import { SKIES, SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { AddField, CheckIns, LaterRow, QuickAdd, Streaks, TaskRow, useNudges } from "./parts";
 import { SortableList } from "./Sortable";
@@ -283,11 +284,13 @@ function Ring({ who, label, list, on, onClick }: { who: Who; label: string; list
 function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Task[]; hidden: boolean }) {
   const name = who === "me" ? "You" : app.people.pa.name;
   const cleared = list.length > 0 && list.every((t) => t.done);
-  // One-off to-dos come first and repeating ones sit underneath, each group dragged on its own.
-  // Within a group, done ones sink below the rest when that's turned on.
+  // To-dos with a time come first, in time order (their time is their place, so they aren't dragged).
+  // Then one-off to-dos, and repeating ones underneath, each group dragged on its own. Within a
+  // group, done ones sink below the rest when that's turned on.
   const sink = (l: Task[]) => (app.s.doneLast ? [...l.filter((t) => !t.done), ...l.filter((t) => t.done)] : l);
-  const once = sink(list.filter((t) => !t.routineId));
-  const repeating = sink(list.filter((t) => t.routineId));
+  const timed = sink(byTime(list.filter((t) => t.time)));
+  const once = sink(list.filter((t) => !t.routineId && !t.time));
+  const repeating = sink(list.filter((t) => t.routineId && !t.time));
   const row = (t: Task, handle: ReactNode) => <TaskRow app={app} t={t} handle={handle} />;
   return (
     <div className={`${hidden ? "max-[1279px]:hidden" : ""} flex min-w-0 flex-col gap-2`}>
@@ -297,9 +300,26 @@ function PersonList({ app, who, list, hidden }: { app: TwoDo; who: Who; list: Ta
           <StarIcon size={18} /> {who === "me" ? "You cleared your day." : `${name} cleared their day.`}
         </div>
       )}
+      {timed.length > 0 && (
+        <>
+          {timed.length < list.length && (
+            <span className="flex items-center gap-1.5 font-hand text-[21px] leading-none font-bold text-[#0b6b58]">
+              <ClockIcon size={16} /> by the clock
+            </span>
+          )}
+          <div className="flex flex-col gap-2">
+            {timed.map((t) => (
+              <TaskRow key={t.id} app={app} t={t} />
+            ))}
+          </div>
+        </>
+      )}
+      {timed.length > 0 && once.length > 0 && (
+        <span className="mt-2 flex items-center gap-1.5 font-hand text-[21px] leading-none font-bold text-muted">any time</span>
+      )}
       <SortableList items={once} canMove={app.canChange} onReorder={app.actions.reorder} render={row} />
       {repeating.length > 0 && (
-        <span className={`flex items-center gap-1.5 font-hand text-[21px] leading-none font-bold text-coral ${once.length > 0 ? "mt-2" : ""}`}>
+        <span className={`flex items-center gap-1.5 font-hand text-[21px] leading-none font-bold text-coral ${once.length + timed.length > 0 ? "mt-2" : ""}`}>
           <RepeatIcon size={16} /> repeating
         </span>
       )}

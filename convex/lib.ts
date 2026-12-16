@@ -46,6 +46,23 @@ export async function own<T extends BoardTable>(ctx: QueryCtx | MutationCtx, m: 
 
 export const clean = (text: string, max = 300) => text.trim().slice(0, max);
 
+/** The longest a to-do can be planned to take: a whole day. */
+const MAX_MINUTES = 24 * 60;
+
+/**
+ * A time of day ("09:30", 24-hour) and how many minutes it takes, checked. No time clears both (a
+ * length means nothing without a start); a time that isn't one is turned down.
+ */
+export function cleanWhen(time: string | null | undefined, minutes: number | null | undefined) {
+  if (!time) return { time: undefined, minutes: undefined };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ConvexError("BAD_TIME");
+  const length = minutes && Number.isFinite(minutes) ? Math.min(Math.max(Math.round(minutes), 5), MAX_MINUTES) : undefined;
+  return { time, minutes: length };
+}
+
+/** Optional time and length arguments, as the app sends them. */
+export const vWhen = { time: v.optional(v.string()), minutes: v.optional(v.number()) };
+
 /** Removes the wins logged for a finished goal or bucket-list item. */
 export async function dropWins(ctx: MutationCtx, boardId: Id<"boards">, match: { goalId?: Id<"goals">; bucketId?: Id<"bucket"> }) {
   const wins = await ctx.db.query("wins").withIndex("by_board", (q) => q.eq("boardId", boardId)).collect();
@@ -79,3 +96,6 @@ export async function changeableRoutine(ctx: MutationCtx, m: Member, id: Id<"rou
   if (r.by !== m.userId && !r.joint) throw new ConvexError("NOT_YOURS");
   return r;
 }
+
+/** An IANA time zone name, like "Africa/Lagos". */
+export const ZONE = /^[A-Za-z0-9_+\-/]{1,64}$/;

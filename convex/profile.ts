@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { clean } from "./lib";
+import { clean, ZONE } from "./lib";
 
 /** The longest name someone can choose, so it fits the header and the board. */
 const NAME_MAX = 40;
@@ -68,5 +68,17 @@ export const removePhoto = mutation({
     if (!user.photo) return;
     await ctx.storage.delete(user.photo);
     await ctx.db.patch("users", user._id, { photo: undefined });
+  },
+});
+
+/**
+ * Keeps the caller's time zone in step with the device they're using, so reminders and the
+ * calendar feed put their to-dos' times on the right hour. The app sends it each time it opens.
+ */
+export const setZone = mutation({
+  args: { tz: v.string() },
+  handler: async (ctx, args) => {
+    const user = await me(ctx);
+    if (ZONE.test(args.tz) && user.tz !== args.tz) await ctx.db.patch("users", user._id, { tz: args.tz });
   },
 });

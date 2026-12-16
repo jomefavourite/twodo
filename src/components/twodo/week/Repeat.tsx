@@ -107,7 +107,7 @@ export function RepeatButton({ day, value, onChange, auto }: { day: string; valu
 
   const label = value ? repeatLabel(value) : null;
   return (
-    <div ref={wrap} className="relative flex-none">
+    <div ref={wrap} className="flex-none sm:relative">
       <button
         ref={trigger}
         type="button"
@@ -128,7 +128,7 @@ export function RepeatButton({ day, value, onChange, auto }: { day: string; valu
         <div
           role="menu"
           aria-label="How it repeats"
-          className="animate-bounce-in absolute right-0 bottom-[calc(100%+8px)] z-40 w-[260px] origin-bottom-right rounded-[18px] border-2 border-ink bg-white p-1.5 text-ink shadow-[0_14px_30px_-12px_rgba(27,26,46,0.4)] sm:top-[calc(100%+8px)] sm:bottom-auto sm:origin-top-right"
+          className="animate-bounce-in absolute right-0 bottom-[calc(100%+8px)] z-40 origin-bottom-right max-sm:left-0 max-sm:max-h-[70dvh] max-sm:overflow-y-auto sm:w-[260px] rounded-[18px] border-2 border-ink bg-white p-1.5 text-ink shadow-[0_14px_30px_-12px_rgba(27,26,46,0.4)] sm:top-[calc(100%+8px)] sm:bottom-auto sm:origin-top-right"
         >
           <RepeatOptions
             day={day}

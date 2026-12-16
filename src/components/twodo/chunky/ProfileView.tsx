@@ -10,6 +10,7 @@ import { MoreMenu } from "../MoreMenu";
 import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { RoutinesManager } from "../week/Routines";
 import { NotificationSettings } from "./NotificationSettings";
+import { CalendarSync } from "./CalendarSync";
 
 /** The day a to-do was ticked, from the moment it was done (or its planned day for older ones). */
 // A logged unplanned to-do counts on the day it was done, which may be before it was logged.
@@ -83,6 +84,8 @@ export function ProfileView({ app }: { app: TwoDo }) {
       </section>
 
       {joined && <NotificationSettings app={app} />}
+
+      <CalendarSync app={app} />
 
       <RoutinesManager app={app} />
     </SkyPage>
