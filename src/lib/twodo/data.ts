@@ -30,6 +30,8 @@ export type Task = {
   goalId?: string;
   /** Set when this to-do is one day's copy of a repeating to-do. */
   routineId?: string;
+  /** Logged after the fact: done without being planned. Kept in `Board.unplanned`, not `tasks`. */
+  unplanned?: boolean;
 };
 
 /** A to-do that comes back on set days of the week; `days` runs 0 (Monday) to 6 (Sunday). */
@@ -62,14 +64,14 @@ export const emptyReflection = (): Reflection => ({ lessons: "", grateful: ["", 
 /** Whether a to-do belongs in `who`'s list: theirs, or joint. */
 export const isFor = (t: Pick<Task, "by" | "joint">, who: Who) => t.by === who || !!t.joint;
 
-/** The most goals a month can hold. The server keeps the same limit (convex/goals.ts). */
-export const GOALS_PER_MONTH = 8;
-
 export const ACCENT = "#FF6A3D";
 
 /** The board as one person sees it: "me" is them, "pa" their partner. */
 export type Board = {
+  /** The planned to-dos: on a day, in a week's list, or goal steps. */
   tasks: Task[];
+  /** Things logged as done without being planned. They stay out of the day's lists, progress and streaks. */
+  unplanned: Task[];
   goals: Goal[];
   years: Record<string, YearPlan>;
   habits: Habit[];

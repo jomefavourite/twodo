@@ -28,7 +28,8 @@ export const toggle = mutation({
     const goal = task.goalId ? await ctx.db.get("goals", task.goalId) : null;
 
     if (task.done) {
-      await ctx.db.patch("tasks", task._id, { done: false, doneOn: null });
+      // Unticked, a logged unplanned to-do becomes an ordinary one on its day.
+      await ctx.db.patch("tasks", task._id, { done: false, doneOn: null, unplanned: undefined });
       await reopenGoal(ctx, m.boardId, goal);
       return;
     }
@@ -58,7 +59,7 @@ export const setMissed = mutation({
       await ctx.db.patch("tasks", task._id, { missed: undefined });
       return;
     }
-    await ctx.db.patch("tasks", task._id, { missed: true, done: false, doneOn: null });
+    await ctx.db.patch("tasks", task._id, { missed: true, done: false, doneOn: null, unplanned: undefined });
     if (task.done && task.goalId) await reopenGoal(ctx, m.boardId, await ctx.db.get("goals", task.goalId));
   },
 });
@@ -73,7 +74,10 @@ export const setDay = mutation({
     if (task.day !== args.day) await skipDay(ctx, task);
     // Moved to another list, it goes to the end there (`order` sorts against creation times).
     const moved = task.day !== args.day || task.week !== args.week;
-    await ctx.db.patch("tasks", task._id, { day: args.day, week: args.week, done: false, doneOn: null, missed: undefined, ...(moved ? { order: Date.now() } : {}) });
+    // Restored from the done pile, a logged unplanned to-do becomes an ordinary one.
+    await ctx.db.patch("tasks", task._id, {
+      day: args.day, week: args.week, done: false, doneOn: null, missed: undefined, unplanned: undefined, ...(moved ? { order: Date.now() } : {}),
+    });
   },
 });
 
@@ -124,6 +128,25 @@ export const add = mutation({
       boardId: m.boardId, title, day: args.day, week: args.week, done: false, by: m.userId, notes: [], ...(args.joint ? { joint: true } : {}),
     });
     await notifyPartner(ctx, m, "added", title, args.joint);
+  },
+});
+
+/**
+ * Logs something the caller just had to do, already done, on `day` (today or earlier). It's kept
+ * apart from the planned to-dos: it doesn't count towards the day's list, progress or streak.
+ * `doneOn` comes from the caller's own calendar, since the server runs in UTC.
+ */
+export const log = mutation({
+  args: { title: v.string(), day: v.string(), week: v.string(), doneOn: v.string() },
+  handler: async (ctx, args) => {
+    const m = await requireMember(ctx);
+    const title = clean(args.title);
+    if (!title) return;
+    await ctx.db.insert("tasks", {
+      boardId: m.boardId, title, day: args.day, week: args.week, done: true, doneOn: args.doneOn, seq: Date.now(),
+      by: m.userId, notes: [], unplanned: true,
+    });
+    await notifyPartner(ctx, m, "done", title);
   },
 });
 

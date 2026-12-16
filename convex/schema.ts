@@ -62,6 +62,11 @@ export default defineSchema({
     goalId: v.optional(v.id("goals")),
     /** Set when this to-do is one day's copy of a repeating to-do. */
     routineId: v.optional(v.id("routines")),
+    /**
+     * Logged after the fact: something that came up and got done without being planned. It is done
+     * from the start, and stays out of the day's list, progress and streak (see tasks.log).
+     */
+    unplanned: v.optional(v.boolean()),
   })
     .index("by_board", ["boardId"])
     .index("by_goal", ["goalId"])
