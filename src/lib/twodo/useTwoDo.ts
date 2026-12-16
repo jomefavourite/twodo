@@ -8,7 +8,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { GOALS_PER_MONTH, emptyReflection, isFor, type Board, type Goal, type Note, type Owner, type Reflection, type Task, type Who } from "./data";
+import { GOALS_PER_MONTH, emptyReflection, isFor, type Board, type Goal, type Note, type Owner, type Reflection, type Task, type When, type Who } from "./data";
 import { takeStarter } from "./starter";
 import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
 import { cachedBoard, clearBoardCache, readBoardCache, writeBoardCache } from "./boardCache";
@@ -17,6 +17,7 @@ import { GOAL_PATH, goalTabOf, VIEW_PATH, viewOf, type GoalTab } from "./routes"
 import { copy } from "./copy";
 import { repeatPhrase, weekdayIndex } from "./repeat";
 import { squarePhoto } from "./photo";
+import { deviceZone, whenLabel } from "./time";
 
 export type Screen = "loading" | "lock" | "create" | "app";
 export type { GoalTab, View } from "./routes";
@@ -150,6 +151,14 @@ export function useTwoDo() {
     if (!authLoading && (!isAuthenticated || live !== undefined)) clearBoardCache();
   }, [live, authLoading, isAuthenticated]);
   const board = useMemo(() => (loaded ? toBoard(loaded) : EMPTY), [loaded]);
+  // Once signed in, tell the server this device's time zone: reminders and the calendar feed read
+  // to-dos' times in it. It skips the write when nothing changed.
+  const sendZone = useMutation(api.profile.setZone);
+  const signedIn = isLoaded(live);
+  useEffect(() => {
+    const tz = deviceZone();
+    if (signedIn && tz) sendZone({ tz }).catch(() => {});
+  }, [signedIn, sendZone]);
   const { signOut } = useAuthActions();
   const { signIn: googleSignIn } = useSignInWithGoogle(api.auth);
   const { flowError } = useOauth();
@@ -193,6 +202,7 @@ export function useTwoDo() {
       if (code === "NO_PARTNER") return say("Your partner hasn't joined yet");
       if (code === "NOT_YOURS") return say("Only the one who added it can change that");
       if (code === "JANUARY_FULL") return say(`January already has ${GOALS_PER_MONTH} goals`);
+      if (code === "BAD_TIME") return say("That time didn't look right. Try again.");
       say("Couldn't save that. Check your connection and try again.");
     });
 
@@ -248,10 +258,10 @@ export function useTwoDo() {
       edit(st, (r) => {
         const id = tempId<"routines">();
         const title = a.title.trim();
-        const routine = { _id: id, _creationTime: Date.now(), boardId: r.board.id, title, by: r.me.id, days: a.days, start: a.start, skipped: [], joint: a.joint };
+        const routine = { _id: id, _creationTime: Date.now(), boardId: r.board.id, title, by: r.me.id, days: a.days, start: a.start, skipped: [], joint: a.joint, time: a.time, minutes: a.time ? a.minutes : undefined };
         // Its first day shows straight away; the rest of the week arrives from the server a moment later.
         const first = a.days.includes(weekdayIndex(a.start))
-          ? [{ _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title, day: a.start, week: mondayOf(a.start), done: false, by: r.me.id, notes: [], routineId: id, joint: a.joint }]
+          ? [{ _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title, day: a.start, week: mondayOf(a.start), done: false, by: r.me.id, notes: [], routineId: id, joint: a.joint, time: routine.time, minutes: routine.minutes }]
           : [];
         return { routines: [...r.routines, routine], tasks: [...r.tasks, ...first] };
       }),
@@ -272,7 +282,7 @@ export function useTwoDo() {
       edit(st, (r) => ({
         tasks: [
           ...r.tasks,
-          { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [], joint: a.joint },
+          { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [], joint: a.joint, time: a.time, minutes: a.time ? a.minutes : undefined },
         ],
       })),
     ),
@@ -285,6 +295,18 @@ export function useTwoDo() {
         return {
           tasks: r.tasks.map((t) => (renamed(t) ? { ...t, title } : t)),
           routines: routineId ? r.routines.map((x) => (x._id === routineId ? { ...x, title } : x)) : r.routines,
+        };
+      }),
+    ),
+    setTime: useMutation(api.tasks.setTime).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => {
+        const when = { time: a.time ?? undefined, minutes: a.time ? a.minutes : undefined };
+        const routineId = r.tasks.find((t) => t._id === a.id)?.routineId;
+        const follows = (t: Loaded["tasks"][number]) =>
+          t._id === a.id || (routineId !== undefined && t.routineId === routineId && !t.done && (t.day ?? "") >= a.today);
+        return {
+          tasks: r.tasks.map((t) => (follows(t) ? { ...t, ...when } : t)),
+          routines: routineId ? r.routines.map((x) => (x._id === routineId ? { ...x, ...when } : x)) : r.routines,
         };
       }),
     ),
@@ -657,11 +679,11 @@ export function useTwoDo() {
   // ---- repeating to-dos ----
   const routineOf = (t: Task) => (t.routineId ? board.routines.find((r) => r.id === t.routineId) : undefined);
 
-  /** Starts a to-do that repeats on `days` (0 is Monday) from `start`. True when it was added. */
-  const addRoutine = (title: string, days: number[], start: string, joint = false) => {
+  /** Starts a to-do that repeats on `days` (0 is Monday) from `start`, at `when` if given. True when it was added. */
+  const addRoutine = (title: string, days: number[], start: string, joint = false, when?: When | null) => {
     if (!title.trim() || days.length === 0) return false;
-    run(m.addRoutine({ title, days, start, joint }));
-    say(`Repeats ${repeatPhrase(days)}`);
+    run(m.addRoutine({ title, days, start, joint, ...(when ? { time: when.time, minutes: when.minutes } : {}) }));
+    say(`Repeats ${repeatPhrase(days)}${when ? ` at ${whenLabel({ time: when.time })}` : ""}`);
     return true;
   };
   const routineMine = (id: string) => {
@@ -691,11 +713,21 @@ export function useTwoDo() {
     fillWeek({ week: ui.viewWeek, today }).catch(() => {});
   }, [hasBoard, routineKey, ui.viewWeek, thisWeek, today, fillWeek]);
 
-  /** Returns true when a task was added, so the caller can clear its field. */
-  const addTask = (title: string, day: string | null, joint = false) => {
+  /** Returns true when a task was added, so the caller can clear its field. `when` plans it for a time of its day. */
+  const addTask = (title: string, day: string | null, joint = false, when?: When | null) => {
     if (!title.trim()) return false;
-    run(m.addTask({ title, day, week: day ? mondayOf(day) : ui.viewWeek, joint }));
+    run(m.addTask({ title, day, week: day ? mondayOf(day) : ui.viewWeek, joint, ...(when && day ? { time: when.time, minutes: when.minutes } : {}) }));
     return true;
+  };
+
+  /**
+   * Plans a to-do for a time of its day, or with `null` for any time that day. A repeating to-do's
+   * later days follow, as renaming does.
+   */
+  const setTime = (id: string, when: When | null) => {
+    if (!mayChange(id)) return;
+    run(m.setTime({ id: id as Id<"tasks">, time: when?.time ?? null, ...(when?.minutes ? { minutes: when.minutes } : {}), today }));
+    say(when ? `Planned for ${whenLabel(when)}` : "Any time that day");
   };
 
   /** Gives a to-do a new title; an empty one is ignored. A repeating to-do's later days follow. */
@@ -745,6 +777,8 @@ export function useTwoDo() {
     patch({ goalMonth: month });
     if (pathname !== GOAL_PATH.month) router.push(GOAL_PATH.month);
   };
+  /** Opens the profile at its calendar sync settings. */
+  const openProfile = () => router.push(`${VIEW_PATH.profile}#calendar`);
   /** Opens a goal-planner page: year, month, wins or reflections. */
   const openGoalTab = (tab: GoalTab) => router.push(GOAL_PATH[tab]);
 
@@ -977,8 +1011,8 @@ export function useTwoDo() {
     },
     actions: {
       signIn, signOut: logOut, unlock, generate, copyKey, showKey, joinPartner,
-      toggle, setDay, assign, remove, renameTask, addTask, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
-      stepWeek, goToday, showWeek, openWeek, openGoalTab,
+      toggle, setDay, assign, remove, renameTask, addTask, setTime, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
+      stepWeek, goToday, showWeek, openWeek, openGoalTab, openProfile,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
       setWord, addBucket, updateBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
       addRoutine, setRoutineDays, stopRoutine, setName, uploadPhoto, removePhoto,

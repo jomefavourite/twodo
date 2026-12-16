@@ -3,9 +3,11 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Member } from "./lib";
+import { DEFAULT_LEAD, LEADS } from "./reminders";
 
 /*
- * Push notifications to your partner: when you add a to-do and when you finish one. Each device
+ * Push notifications: to your partner when you add a to-do and when you finish one, and to you
+ * before your timed to-dos (reminders.ts). Each device
  * that turned them on (in the profile) is a `pushSubs` row; which kinds someone wants is on their
  * user. Sending happens in pushNode.ts (it needs Node for web-push), scheduled from the mutation
  * that made the change. Nothing is sent until the VAPID keys are set on the deployment
@@ -13,7 +15,8 @@ import type { Member } from "./lib";
  */
 
 export type PushKind = "added" | "done";
-const vKind = v.union(v.literal("added"), v.literal("done"));
+export const vKind = v.union(v.literal("added"), v.literal("done"), v.literal("remind"));
+const ALL = { added: true, done: true, remind: true };
 
 async function signedIn(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
@@ -36,7 +39,8 @@ export const settings = query({
     const subs = await ctx.db.query("pushSubs").withIndex("by_user", (q) => q.eq("userId", user._id)).collect();
     return {
       publicKey: process.env.VAPID_PUBLIC_KEY ?? null,
-      notify: user.notify ?? { added: true, done: true },
+      notify: { ...ALL, ...user.notify },
+      lead: user.remindLead ?? DEFAULT_LEAD,
       endpoints: subs.map((s) => s.endpoint),
     };
   },
@@ -69,8 +73,18 @@ export const setNotify = mutation({
   args: { kind: vKind, on: v.boolean() },
   handler: async (ctx, args) => {
     const user = await signedIn(ctx);
-    const notify = { ...(user.notify ?? { added: true, done: true }), [args.kind]: args.on };
+    const notify = { ...ALL, ...user.notify, [args.kind]: args.on };
     await ctx.db.patch("users", user._id, { notify });
+  },
+});
+
+/** How many minutes before a timed to-do the caller's reminders come. */
+export const setLead = mutation({
+  args: { minutes: v.number() },
+  handler: async (ctx, args) => {
+    const user = await signedIn(ctx);
+    if (!(LEADS as readonly number[]).includes(args.minutes)) throw new ConvexError("BAD_LEAD");
+    await ctx.db.patch("users", user._id, { remindLead: args.minutes });
   },
 });
 
@@ -79,7 +93,7 @@ export const targets = internalQuery({
   args: { userId: v.id("users"), kind: vKind },
   handler: async (ctx, args) => {
     const user = await ctx.db.get("users", args.userId);
-    if (!user || (user.notify ?? { added: true, done: true })[args.kind] === false) return [];
+    if (!user || user.notify?.[args.kind] === false) return [];
     return await ctx.db.query("pushSubs").withIndex("by_user", (q) => q.eq("userId", args.userId)).collect();
   },
 });

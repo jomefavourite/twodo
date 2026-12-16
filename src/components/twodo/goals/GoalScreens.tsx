@@ -7,6 +7,7 @@ import { GOALS_PER_MONTH, type Owner, type Task, type Who } from "@/lib/twodo/da
 import {
   dayDate,
   daysInMonth,
+  fromIso,
   mondayOf,
   monthKey,
   monthKeys,
@@ -25,6 +26,7 @@ import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { WORDS, type Skin } from "./skin";
 import { Face } from "../Face";
 import { TitleEdit } from "../TitleEdit";
+import { timeLabel } from "@/lib/twodo/time";
 
 type P = { app: TwoDo; k: Skin };
 
@@ -852,13 +854,14 @@ function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean;
           <Meta k={k} label="Start" id={`${ids}-s`}>
             <input id={`${ids}-s`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.start ?? ""} onChange={(e) => actions.updateGoal(g.id, { start: e.target.value })} />
           </Meta>
-          <Meta k={k} label="End" id={`${ids}-e`}>
+          <Meta k={k} label="Deadline" id={`${ids}-e`}>
             <input id={`${ids}-e`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.end ?? ""} onChange={(e) => actions.updateGoal(g.id, { end: e.target.value })} />
           </Meta>
           <Meta k={k} label="Reward" id={`${ids}-r`} wide>
             <RewardField k={k} id={`${ids}-r`} value={g.reward ?? ""} onChange={(reward) => actions.updateGoal(g.id, { reward })} />
           </Meta>
         </div>
+        {!g.finished && <Countdown k={k} start={g.start} end={g.end} today={app.today} />}
 
         <div className="flex flex-col gap-2">
           <h3 className={`m-0 ${k.label}`}>{w(k).steps}</h3>
@@ -905,6 +908,32 @@ function RewardField({ k, id, value, onChange }: { k: Skin; id: string; value: s
   );
 }
 
+/** Whole days from `a` to `b` (ISO dates). */
+const daysBetween = (a: string, b: string) => Math.round((fromIso(b).getTime() - fromIso(a).getTime()) / 86_400_000);
+
+/**
+ * How the goal stands against its dates, so it stays time-bound: "Starts in 3 days", "12 days left",
+ * "Due today", "2 days past the deadline", or a nudge to set a deadline.
+ */
+function Countdown({ k, start, end, today }: { k: Skin; start?: string; end?: string; today: string }) {
+  const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  let text: string;
+  let tone = "bg-[#f3f1ea] text-muted";
+  if (!end) {
+    text = "Add a deadline to make this goal time-bound";
+  } else {
+    const left = daysBetween(today, end);
+    if (start && start > today) text = `Starts in ${plural(daysBetween(today, start))} · ${plural(daysBetween(start, end) + 1)} to do it`;
+    else if (left > 0) text = `${plural(left)} left`;
+    else if (left === 0) text = "Due today";
+    else text = `${plural(-left)} past the deadline`;
+    if (left <= 0) tone = "bg-blush text-[#c2410c]";
+    else if (left <= 7) tone = "bg-butter text-[#8a5a00]";
+    else tone = "bg-mint-soft text-[#0b6b58]";
+  }
+  return <p className={`m-0 self-start rounded-full px-3 py-1 text-[13px] ${k.strong} ${tone}`}>{text}</p>;
+}
+
 function Meta({ k, label, id, wide, children }: { k: Skin; label: string; id: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${wide ? "max-sm:col-span-2" : ""}`}>
@@ -923,7 +952,7 @@ function StepRow({ app, k, t, month }: P & { t: Task; month: string }) {
   const { actions } = app;
   // A step of your partner's own goal: you can follow it, not change it.
   const locked = !app.canChange(t);
-  const planned = t.day ? dayDate(t.day) : t.week ? `Week of ${weekLabel(t.week)}` : null;
+  const planned = t.day ? `${dayDate(t.day)}${t.time ? ` · ${timeLabel(t.time)}` : ""}` : t.week ? `Week of ${weekLabel(t.week)}` : null;
   const openPlan = () => (t.day ? actions.openWeek(mondayOf(t.day), t.day) : t.week && actions.openWeek(t.week));
 
   return (

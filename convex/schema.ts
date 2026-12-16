@@ -15,9 +15,18 @@ export default defineSchema({
     photo: v.optional(v.id("_storage")),
     /** The one board this person is on. */
     boardId: v.optional(v.id("boards")),
-    /** Which pushes they want about their partner; unset means both. Applies to all their devices. */
-    notify: v.optional(v.object({ added: v.boolean(), done: v.boolean() })),
-  }),
+    /**
+     * Which pushes they want: about their partner adding or finishing to-dos, and reminders before
+     * their own timed to-dos (convex/reminders.ts). Unset means all. Applies to all their devices.
+     */
+    notify: v.optional(v.object({ added: v.boolean(), done: v.boolean(), remind: v.optional(v.boolean()) })),
+    /** How many minutes before a timed to-do its reminder comes; unset is 10. */
+    remindLead: v.optional(v.number()),
+    /** The time zone their to-dos' times are in, from the device they last opened the app on. */
+    tz: v.optional(v.string()),
+    /** The secret in their calendar feed's address (convex/calendar.ts): unset while the feed is off. */
+    calToken: v.optional(v.string()),
+  }).index("by_calToken", ["calToken"]),
 
   /** A device (browser or installed app) that gets push notifications for this person. */
   pushSubs: defineTable({
@@ -62,8 +71,15 @@ export default defineSchema({
     goalId: v.optional(v.id("goals")),
     /** Set when this to-do is one day's copy of a repeating to-do. */
     routineId: v.optional(v.id("routines")),
+    /** "09:30": when on its day it is planned, in the planner's own clock. Unset, it's any time that day. */
+    time: v.optional(v.string()),
+    /** How long it takes, in minutes; only kept with a `time`. */
+    minutes: v.optional(v.number()),
+    /** Who got a reminder for it, and for which "day time", so a new time gets a new reminder. */
+    reminded: v.optional(v.object({ at: v.string(), to: v.array(v.id("users")) })),
   })
     .index("by_board", ["boardId"])
+    .index("by_day_time", ["day", "time"])
     .index("by_goal", ["goalId"])
     .index("by_routine_day", ["routineId", "day"]),
 
@@ -88,6 +104,9 @@ export default defineSchema({
      * `day` is the copy's day it was written on. Stopping the routine writes them onto its copies.
      */
     notes: v.optional(v.array(v.object({ by: v.id("users"), text: v.string(), day: v.string() }))),
+    /** The time and length every copy gets (see tasks.time and tasks.minutes). */
+    time: v.optional(v.string()),
+    minutes: v.optional(v.number()),
   }).index("by_board", ["boardId"]),
 
   goals: defineTable({

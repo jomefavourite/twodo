@@ -10,6 +10,7 @@ import { MoreMenu } from "../MoreMenu";
 import { SkyLabel, SkyPage, useSky } from "../sky/Sky";
 import { RoutinesManager } from "../week/Routines";
 import { NotificationSettings } from "./NotificationSettings";
+import { CalendarSync } from "./CalendarSync";
 
 /** The day a to-do was ticked, from the moment it was done (or its planned day for older ones). */
 const doneDay = (t: Task) => (t.seq ? iso(new Date(t.seq)) : t.day);
@@ -82,6 +83,8 @@ export function ProfileView({ app }: { app: TwoDo }) {
       </section>
 
       {joined && <NotificationSettings app={app} />}
+
+      <CalendarSync app={app} />
 
       <RoutinesManager app={app} />
     </SkyPage>

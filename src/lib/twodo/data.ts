@@ -30,10 +30,17 @@ export type Task = {
   goalId?: string;
   /** Set when this to-do is one day's copy of a repeating to-do. */
   routineId?: string;
+  /** "09:30" (24-hour): when on its day it's planned. Unset, it's any time that day. */
+  time?: string;
+  /** How long it takes, in minutes; only set with a `time`. */
+  minutes?: number;
 };
 
+/** A time of day and how long it takes, for planning a to-do. */
+export type When = { time: string; minutes?: number };
+
 /** A to-do that comes back on set days of the week; `days` runs 0 (Monday) to 6 (Sunday). */
-export type Routine = { id: string; title: string; by: Who; days: number[]; start: string; joint?: boolean };
+export type Routine = { id: string; title: string; by: Who; days: number[]; start: string; joint?: boolean; time?: string; minutes?: number };
 
 export type Goal = {
   id: string;

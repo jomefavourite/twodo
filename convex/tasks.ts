@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { changeable, clean, dropWins, own, requireMember } from "./lib";
-import { openCopiesFrom, renameRoutine, skipDay } from "./routines";
+import { changeable, clean, cleanWhen, dropWins, own, requireMember, vWhen } from "./lib";
+import { openCopiesFrom, renameRoutine, retimeRoutine, skipDay } from "./routines";
 import { notifyPartner } from "./push";
 
 const vDay = v.union(v.string(), v.null());
@@ -113,15 +113,18 @@ export const remove = mutation({
   },
 });
 
-/** Adds a to-do for the caller; `joint` makes it both of yours. */
+/** Adds a to-do for the caller; `joint` makes it both of yours, and `time` plans it for a time of its day. */
 export const add = mutation({
-  args: { title: v.string(), day: vDay, week: v.string(), joint: v.optional(v.boolean()) },
+  args: { title: v.string(), day: vDay, week: v.string(), joint: v.optional(v.boolean()), ...vWhen },
   handler: async (ctx, args) => {
     const m = await requireMember(ctx);
     const title = clean(args.title);
     if (!title) return;
+    const when = cleanWhen(args.time, args.minutes);
     await ctx.db.insert("tasks", {
-      boardId: m.boardId, title, day: args.day, week: args.week, done: false, by: m.userId, notes: [], ...(args.joint ? { joint: true } : {}),
+      boardId: m.boardId, title, day: args.day, week: args.week, done: false, by: m.userId, notes: [],
+      ...(args.joint ? { joint: true } : {}),
+      ...(when.time ? when : {}),
     });
     await notifyPartner(ctx, m, "added", title, args.joint);
   },
@@ -160,6 +163,22 @@ export const rename = mutation({
     if (!title || title === task.title) return;
     await ctx.db.patch("tasks", task._id, { title });
     if (task.routineId) await renameRoutine(ctx, task.routineId, title, args.today);
+  },
+});
+
+/**
+ * Plans a to-do for a time of its day (`"09:30"`) taking `minutes`, or with `time: null` for any
+ * time that day. A repeating to-do's copy changes the routine too, with its copies from `today` on
+ * that aren't ticked yet, as renaming does.
+ */
+export const setTime = mutation({
+  args: { id: v.id("tasks"), time: v.union(v.string(), v.null()), minutes: v.optional(v.number()), today: v.string() },
+  handler: async (ctx, args) => {
+    const m = await requireMember(ctx);
+    const task = await changeable(ctx, m, args.id);
+    const when = cleanWhen(args.time, args.minutes);
+    await ctx.db.patch("tasks", task._id, when);
+    if (task.routineId) await retimeRoutine(ctx, task.routineId, when, args.today);
   },
 });
 
