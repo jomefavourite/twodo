@@ -443,14 +443,14 @@ export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Rea
   const todayInWeek = app.days.some((d) => d.isToday);
   const locked = !app.canChange(t);
   return (
-    // A container, so the row lays itself out by its own width: title and buttons on one line when
-    // there's room, buttons under the title when it's narrow. Either way the row is centered top to bottom.
-    <div className="@container flex flex-col gap-2 rounded-[16px] border-[2.5px] border-ink bg-white px-3 py-2.5">
-      <div className="flex items-center gap-2.5">
+    // Top-aligned: the title gets the full width beside the face, and its buttons sit underneath it.
+    <div className="flex flex-col gap-2 rounded-[16px] border-[2.5px] border-ink bg-white px-3 py-2.5">
+      <div className="flex items-start gap-2.5">
         {handle}
-        <Owners app={app} t={t} />
-        <div className="flex min-w-0 flex-1 flex-col gap-2 @xs:flex-row @xs:items-center @xs:gap-3">
-          <span className="flex min-w-0 flex-col gap-0.5 @xs:flex-1">
+        {/* mt centers the face on the first line of the title. */}
+        <Owners app={app} t={t} className="mt-1" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 pt-[7px]">
+          <span className="flex min-w-0 flex-col gap-0.5">
             {editing ? (
               <TitleEdit value={t.title} onSave={(title) => actions.renameTask(t.id, title)} onClose={() => setEditing(false)} className="text-[16px]" />
             ) : (
@@ -458,7 +458,7 @@ export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Rea
             )}
             <GoalChip app={app} k={chunkySkin} task={t} />
           </span>
-          {!locked && <span className="flex flex-none flex-wrap items-center gap-1.5">
+          {!locked && <span className="flex flex-wrap items-center gap-1.5">
             {todayInWeek && !pick && (
               <button type="button" onClick={() => actions.assign(t.id, app.today)} className="rounded-full border-2 border-ink bg-sun px-3 py-1 text-[13px] font-bold hover:bg-coral hover:text-white">
                 Today
@@ -477,7 +477,7 @@ export function LaterRow({ app, t, handle }: { app: TwoDo; t: Task; handle?: Rea
         {!locked && <MoreMenu
           label={`More for ${t.title}`}
           menuLabel={`Actions for ${t.title}`}
-          triggerClassName="icon-btn -mr-1 size-8 text-[18px] font-bold"
+          triggerClassName="icon-btn -mr-1 mt-0.5 size-8 text-[18px] font-bold"
           items={[
             { label: "Edit", icon: <PencilIcon size={18} />, run: () => setEditing(true) },
             ...(t.by === "me" && app.s.holders >= 2
