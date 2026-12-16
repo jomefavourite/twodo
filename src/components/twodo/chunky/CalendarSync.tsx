@@ -74,18 +74,26 @@ export function CalendarSync({ app }: { app: TwoDo }) {
         {status === undefined ? (
           <p className="m-0 text-[15px] font-bold text-muted">Checking…</p>
         ) : status === null ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 min-w-0 flex-1 text-[15px] leading-snug font-bold text-muted">
-              Add your to-dos and goal deadlines to Google, Apple or Outlook calendar. Timed to-dos show at their time with a reminder; the rest show as all-day.
-              Changes here reach your calendar by themselves.
-            </p>
-            <button type="button" disabled={busy} onClick={() => turnOn(false)} className={`${btn} bg-coral text-white hover:brightness-105`}>
-              {busy ? "One moment…" : "Turn on"}
+          // Text first, then the button under it, so the words get the card's full width on a phone.
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 flex-none place-items-center rounded-full bg-butter text-ink">
+                <CalendarIcon size={20} />
+              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="m-0 text-[16px] leading-snug font-bold text-ink">See your to-dos and goal deadlines in Google, Apple or Outlook calendar.</p>
+                <p className="m-0 text-[14px] leading-normal text-muted">
+                  Timed to-dos show at their time with a reminder; the rest show as all-day. Changes here reach your calendar by themselves.
+                </p>
+              </div>
+            </div>
+            <button type="button" disabled={busy} onClick={() => turnOn(false)} className={`${btn} w-full bg-coral text-white hover:brightness-105 sm:ml-[52px] sm:w-auto sm:self-start`}>
+              {busy ? "One moment…" : "Turn on calendar sync"}
             </button>
           </div>
         ) : (
           <>
-            <p className="m-0 text-[15px] font-bold text-muted" role="status">
+            <p className="m-0 text-[15px] leading-snug font-bold text-ink" role="status">
               On. Add it to your calendar once, and it keeps itself up to date (calendar apps check every few hours).
             </p>
             <div className="flex flex-wrap gap-2">
