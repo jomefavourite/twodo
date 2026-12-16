@@ -217,7 +217,7 @@ export function LandingV2({ onSignIn, error }: { onSignIn: () => void; error?: s
             {[
               {
                 icon: <TargetIcon size={24} />, tint: "bg-pink", title: "Plan",
-                items: ["Word of the year and a bucket list", "Up to 8 goals a month, in priority order", "Rewards for finishing each goal"],
+                items: ["Word of the year and a bucket list", "As many goals a month as you like, in priority order", "Rewards for finishing each goal"],
               },
               {
                 icon: <CheckIcon size={24} strokeWidth={3} />, tint: "bg-mint", title: "Do",

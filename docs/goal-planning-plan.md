@@ -14,7 +14,7 @@ monthly Goal planner with habit tracker, Win log, Reflections) and these answers
 
 ```
 Year  (word for the year, bucket list)
- └─ Month  (up to 4 goals in priority order, 1 habit)
+ └─ Month  (goals in priority order, no limit; 1 habit)
      └─ Goal  (owner, start/end dates, reward, progress = steps done / steps)
          └─ Step = a to-do with goalId
               unscheduled → sent to a week (week list) → put on a day (day panel) → ticked

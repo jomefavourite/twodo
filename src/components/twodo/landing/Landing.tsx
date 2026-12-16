@@ -287,7 +287,7 @@ const RUNGS = [
   {
     n: "02",
     when: "Monthly",
-    title: "Set up to eight goals, in order",
+    title: "Set your goals, in order",
     body: "Give each goal an owner, start and end dates, and a reward for finishing. Break it into action steps, and pick one habit to track every day.",
     tint: "bg-pink",
   },

@@ -32,31 +32,35 @@ export function toBoard(r: Loaded): Board {
 
   const routineNotes = new Map<string, NonNullable<Loaded["routines"][number]["notes"]>>(r.routines.map((x) => [x._id, x.notes ?? []]));
 
+  // Lists dragged into order keep it; to-dos added or moved in since follow, by when (see schema.ts).
+  const tasks = [...r.tasks].sort((a, b) => (a.order ?? a._creationTime) - (b.order ?? b._creationTime)).map((t) => ({
+    id: t._id,
+    title: t.title,
+    day: t.day,
+    week: t.week,
+    done: t.done,
+    missed: t.missed,
+    doneOn: t.doneOn,
+    seq: t.seq,
+    by: who(t.by),
+    joint: t.joint,
+    notes: [
+      ...t.notes.map((n, index) => ({ by: who(n.by), text: n.text, index })),
+      // A repeating to-do's notes show from the day they were written on.
+      ...(t.routineId && t.day ? (routineNotes.get(t.routineId) ?? []) : []).flatMap((n, index) =>
+        n.day <= t.day! ? [{ by: who(n.by), text: n.text, index, routine: true }] : [],
+      ),
+    ],
+    goalId: t.goalId,
+    routineId: t.routineId,
+    time: t.time,
+    minutes: t.minutes,
+    unplanned: t.unplanned,
+  }));
+
   return {
-    // Lists dragged into order keep it; to-dos added or moved in since follow, by when (see schema.ts).
-    tasks: [...r.tasks].sort((a, b) => (a.order ?? a._creationTime) - (b.order ?? b._creationTime)).map((t) => ({
-      id: t._id,
-      title: t.title,
-      day: t.day,
-      week: t.week,
-      done: t.done,
-      missed: t.missed,
-      doneOn: t.doneOn,
-      seq: t.seq,
-      by: who(t.by),
-      joint: t.joint,
-      notes: [
-        ...t.notes.map((n, index) => ({ by: who(n.by), text: n.text, index })),
-        // A repeating to-do's notes show from the day they were written on.
-        ...(t.routineId && t.day ? (routineNotes.get(t.routineId) ?? []) : []).flatMap((n, index) =>
-          n.day <= t.day! ? [{ by: who(n.by), text: n.text, index, routine: true }] : [],
-        ),
-      ],
-      goalId: t.goalId,
-      routineId: t.routineId,
-      time: t.time,
-      minutes: t.minutes,
-    })),
+    tasks: tasks.filter((t) => !t.unplanned),
+    unplanned: tasks.filter((t) => t.unplanned),
     goals: r.goals.map((g) => ({
       id: g._id,
       month: g.month,

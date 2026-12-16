@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { GOAL_PATH } from "@/lib/twodo/routes";
-import { GOALS_PER_MONTH, type Owner, type Task, type Who } from "@/lib/twodo/data";
+import type { Owner, Task, Who } from "@/lib/twodo/data";
 import {
   dayDate,
   daysInMonth,
@@ -18,7 +18,7 @@ import {
   yearOf,
 } from "@/lib/twodo/dates";
 import type { GoalInfo, GoalTab, TwoDo } from "@/lib/twodo/useTwoDo";
-import { CheckIcon, ChevronIcon, TrashIcon, UndoIcon } from "../icons";
+import { CheckIcon, ChevronIcon, FlameIcon, SparkIcon, TrashIcon, UndoIcon } from "../icons";
 import { MoreMenu } from "../MoreMenu";
 import { WhoFilter, type WhoShown } from "../WhoFilter";
 import { Stamp } from "../Stamp";
@@ -35,6 +35,7 @@ const TABS: [GoalTab, string][] = [
   ["month", "Month"],
   ["wins", "Wins"],
   ["reflect", "Reflect"],
+  ["summary", "Summary"],
 ];
 
 const w = (k: Skin) => ({ ...WORDS, ...k.words });
@@ -49,6 +50,7 @@ export function GoalsView({ app, k }: P) {
       {s.goalTab === "month" && <MonthPlanner app={app} k={k} />}
       {s.goalTab === "wins" && <WinLog app={app} k={k} />}
       {s.goalTab === "reflect" && <Reflections app={app} k={k} />}
+      {s.goalTab === "summary" && <YearSummary app={app} k={k} />}
     </SkyPage>
   );
 }
@@ -61,17 +63,28 @@ export function GoalsView({ app, k }: P) {
 function GoalsBar({ app, k }: P) {
   const { s, goal, actions } = app;
   const tab = s.goalTab;
-  const byYear = tab === "year" || tab === "reflect";
+  const byYear = tab === "year" || tab === "reflect" || tab === "summary";
   const thisMonth = monthKey(app.today);
   const goals = goal.goalsFor(goal.month);
   const steps = goals.flatMap((g) => g.steps);
   const done = steps.filter((t) => t.done).length;
   const word = goal.yearPlan(goal.year).word;
   const away = byYear ? goal.year !== yearOf(app.today) : goal.month !== thisMonth;
+  const nav = useRef<HTMLElement>(null);
+
+  // On phones the page chips scroll sideways; bring the open page's chip into view.
+  useLayoutEffect(() => {
+    const el = nav.current;
+    const on = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!el || !on) return;
+    const left = on.offsetLeft - el.offsetLeft;
+    if (left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = left + on.offsetWidth - el.clientWidth;
+    else if (left < el.scrollLeft) el.scrollLeft = left;
+  }, [tab]);
 
   return (
     <div className="flex flex-col gap-3">
-      <SkyLabel>{tab === "wins" ? "look what you did" : tab === "reflect" ? "looking back" : byYear ? "the year ahead" : "this month's plan"}</SkyLabel>
+      <SkyLabel>{tab === "wins" ? "look what you did" : tab === "reflect" ? "looking back" : tab === "summary" ? "the year in review" : byYear ? "the year ahead" : "this month's plan"}</SkyLabel>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         {tab === "wins" ? (
           <h2 className={`m-0 ${BAND_TITLE}`}>{w(k).winLog}</h2>
@@ -92,12 +105,16 @@ function GoalsBar({ app, k }: P) {
             {byYear ? "This year" : "This month"}
           </button>
         )}
-        <nav aria-label="Goal pages" className="flex gap-1.5 max-sm:order-first max-sm:w-full sm:ml-auto">
+        <nav
+          ref={nav}
+          aria-label="Goal pages"
+          className="flex gap-1.5 max-sm:order-first max-sm:-my-1 max-sm:w-full max-sm:gap-1 max-sm:overflow-x-auto max-sm:py-1 max-sm:[scrollbar-width:none] sm:ml-auto"
+        >
           {TABS.map(([id, label]) => (
             <Link
               key={id}
               href={GOAL_PATH[id]}
-              className={`inline-flex min-h-10 items-center justify-center whitespace-nowrap no-underline max-sm:flex-1 ${tab === id ? k.pillOn : k.pill}`}
+              className={`inline-flex min-h-10 items-center justify-center whitespace-nowrap no-underline max-sm:flex-[1_0_auto] max-sm:px-2.5 max-sm:text-[13px] ${tab === id ? k.pillOn : k.pill}`}
               aria-current={tab === id ? "page" : undefined}
             >
               {id === "wins" ? w(k).wins : label}
@@ -114,7 +131,7 @@ function GoalsBar({ app, k }: P) {
           )}
           <span className="flex items-center gap-1.5">
             {k.icons.target(18)}
-            {goals.length} of {GOALS_PER_MONTH} {w(k).goals}
+            {goals.length} {goals.length === 1 ? "goal" : w(k).goals}
           </span>
           <span className="flex items-center gap-1.5">
             {k.icons.star(18)}
@@ -662,21 +679,17 @@ function MonthPlanner({ app, k }: P) {
             </p>
           )}
 
-          {goals.length < GOALS_PER_MONTH ? (
-            <section className={`${k.panel} ${k.panelAdd} flex flex-col gap-3`} aria-label="Add a goal">
-              <h3 className={`m-0 ${k.h3}`}>{goals.length ? w(k).addGoal : `Nothing planned for ${monthName(month)} yet`}</h3>
-              {!goals.length && (
-                <p className={`m-0 text-[15px] leading-normal ${k.muted}`}>
-                  Write your {w(k).goals} in order of priority and break each one into steps. Send a step to a week, then plan it on a day from the board.
-                </p>
-              )}
-              <AddLine k={k} id={`${k.id}-goal`} label={`Add a goal for ${monthName(month)}`} placeholder="A goal for this month" onAdd={(text) => actions.addGoal(month, text, newBy)}>
-                <OwnerPicker app={app} k={k} value={newBy} onChange={setNewBy} label="Whose goal is it?" />
-              </AddLine>
-            </section>
-          ) : (
-            <p className={`m-0 p-4 text-center ${k.empty}`}>{GOALS_PER_MONTH} is a full month. Finish or delete one to add another.</p>
-          )}
+          <section className={`${k.panel} ${k.panelAdd} flex flex-col gap-3`} aria-label="Add a goal">
+            <h3 className={`m-0 ${k.h3}`}>{goals.length ? w(k).addGoal : `Nothing planned for ${monthName(month)} yet`}</h3>
+            {!goals.length && (
+              <p className={`m-0 text-[15px] leading-normal ${k.muted}`}>
+                Write your {w(k).goals} in order of priority and break each one into steps. Send a step to a week, then plan it on a day from the board.
+              </p>
+            )}
+            <AddLine k={k} id={`${k.id}-goal`} label={`Add a goal for ${monthName(month)}`} placeholder="A goal for this month" onAdd={(text) => actions.addGoal(month, text, newBy)}>
+              <OwnerPicker app={app} k={k} value={newBy} onChange={setNewBy} label="Whose goal is it?" />
+            </AddLine>
+          </section>
         </div>
 
         <aside className={`flex min-w-0 flex-col min-[961px]:flex-[1_1_320px] ${k.gap}`}>
@@ -766,7 +779,8 @@ function GoalTitleEditor({
 }
 
 /**
- * Each goal's own color, by its place in the month (01 to 08), so the cards are easy to tell apart.
+ * Each goal's own color, by its place in the month, so the cards are easy to tell apart. The eight
+ * colors repeat from the ninth goal on.
  * A finished goal turns mint whatever its place.
  */
 const GOAL_TONES = [
@@ -852,10 +866,10 @@ function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean;
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1.4fr]">
           <Meta k={k} label="Start" id={`${ids}-s`}>
-            <input id={`${ids}-s`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.start ?? ""} onChange={(e) => actions.updateGoal(g.id, { start: e.target.value })} />
+            <DateField k={k} id={`${ids}-s`} label="start date" value={g.start ?? ""} onChange={(start) => actions.updateGoal(g.id, { start })} />
           </Meta>
           <Meta k={k} label="Deadline" id={`${ids}-e`}>
-            <input id={`${ids}-e`} type="date" className={`${k.fieldSm} px-2.5 text-[15px]`} value={g.end ?? ""} onChange={(e) => actions.updateGoal(g.id, { end: e.target.value })} />
+            <DateField k={k} id={`${ids}-e`} label="deadline" value={g.end ?? ""} onChange={(end) => actions.updateGoal(g.id, { end })} />
           </Meta>
           <Meta k={k} label="Reward" id={`${ids}-r`} wide>
             <RewardField k={k} id={`${ids}-r`} value={g.reward ?? ""} onChange={(reward) => actions.updateGoal(g.id, { reward })} />
@@ -873,6 +887,47 @@ function GoalCard({ app, k, g, first, last }: P & { g: GoalInfo; first: boolean;
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * A goal's start or end date. A bare date input looks different on every browser, and on iPhones it
+ * is blank until set and too wide for its column, so this shows the date (or "Pick a date") in an
+ * ordinary field. The real date input lies invisibly over it to take the tap, which opens the
+ * device's own date picker, and the keyboard. Once set, × clears it.
+ */
+function DateField({ k, id, label, value, onChange }: { k: Skin; id: string; label: string; value: string; onChange: (date: string) => void }) {
+  return (
+    <div className={`${k.fieldSm} relative flex min-w-0 items-center gap-1.5 pr-1 pl-2.5 text-[15px] focus-within:!border-coral`}>
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="flex-none text-muted">
+        <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+        <path d="M3.5 10h17M8 3v4M16 3v4" />
+      </svg>
+      <span className={`min-w-0 flex-1 truncate ${value ? "font-bold" : "text-(--color-placeholder)"}`}>{value ? shortDate(value) : "Pick a date"}</span>
+      <input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        // Desktop browsers only open their calendar from a small icon; open it from anywhere.
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker();
+          } catch {}
+        }}
+        className="absolute inset-0 size-full min-w-0 cursor-pointer appearance-none opacity-0"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label={`Clear the ${label}`}
+          className="relative z-10 grid size-8 flex-none place-items-center rounded-full text-muted hover:bg-done hover:text-ink"
+        >
+          {k.icons.close(14)}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1235,6 +1290,247 @@ function WinInput({ k, id, placeholder, onAdd }: { k: Skin; id: string; placehol
           {k.icons.plus(20)} Log win
         </button>
       </div>
+    </div>
+  );
+}
+
+/* ---------- Year summary ---------- */
+
+/** Fewest goal slots the month chart makes room for, so a quiet year doesn't draw giant blocks. */
+const CHART_MIN = 4;
+/** Above this many goals in one month, the chart draws bars instead of a block per goal. */
+const CHART_BLOCKS = 8;
+/** One goal's block and the gap above it, in px. */
+const CHART_ROW = 19;
+
+/**
+ * Everything a year's goals add up to: the totals, how many goals each month had and finished, who
+ * finished what, and the goals done and still open. Every goal and month in it opens its month.
+ */
+function YearSummary({ app, k }: P) {
+  const { goal, actions, people } = app;
+  const year = goal.year;
+  const months = monthKeys(year);
+  const current = monthKey(app.today);
+  const byMonth = months.map((m) => ({ m, goals: goal.goalsFor(m) }));
+  const goals = byMonth.flatMap((x) => x.goals);
+  const finished = goals.filter((g) => g.finished).sort((a, b) => (a.doneOn! < b.doneOn! ? -1 : 1));
+  const open = goals.filter((g) => !g.finished);
+  const steps = goals.flatMap((g) => g.steps);
+  const stepsDone = steps.filter((t) => t.done).length;
+  const bucket = goal.yearPlan(year).bucket;
+  const ticked = bucket.filter((b) => b.done).length;
+  const wins = goal.wins.filter((x) => yearOf(x.date) === year).length;
+  const unplanned = goal.unplanned.filter((t) => t.day && yearOf(t.day) === year).length;
+  const habitDays = months
+    .flatMap((m) => (["me", "pa"] as Who[]).map((by) => goal.habitFor(m, by)?.days.length ?? 0))
+    .reduce((a, b) => a + b, 0);
+  const tallest = Math.max(CHART_MIN, ...byMonth.map((x) => x.goals.length));
+  const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
+  const showWho = app.s.holders >= 2 || goals.some((g) => g.by !== "me");
+  const name: Record<Owner, string> = { me: "You", pa: people.pa.name, both: "Together" };
+
+  const stats: { label: string; icon: ReactNode; value: number; of?: number }[] = [
+    { label: `${w(k).goals} finished`, icon: k.icons.trophy(18), value: finished.length, of: goals.length },
+    { label: "Steps done", icon: <CheckIcon size={18} className="text-ink" />, value: stepsDone, of: steps.length },
+    { label: "Bucket list", icon: k.icons.target(18), value: ticked, of: bucket.length },
+    { label: "Wins logged", icon: k.icons.star(18), value: wins },
+    { label: "Habit days", icon: <FlameIcon size={18} />, value: habitDays },
+    { label: "Unplanned done", icon: <SparkIcon size={18} />, value: unplanned },
+  ];
+
+  return (
+    <div className={`flex flex-col ${k.gap}`}>
+      {/* ---- the year in six numbers ---- */}
+      <section aria-label={`${year} in numbers`} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+        {stats.map((x, i) => (
+          <div key={x.label} className={`flex min-w-0 flex-col gap-1.5 p-3.5 sm:p-4 ${k.row} ${i === 0 ? "bg-mint-soft" : ""}`}>
+            <span className={`flex items-center gap-1.5 text-[13px] ${k.muted}`}>
+              <span className="flex-none">{x.icon}</span>
+              <span className="min-w-0 truncate first-letter:uppercase">{x.label}</span>
+            </span>
+            <span className="font-display text-[34px] leading-none font-bold">
+              {x.value}
+              {x.of != null && <span className="text-lg text-muted"> of {x.of}</span>}
+            </span>
+            {x.of != null && (
+              <span className="mt-auto flex items-center gap-2 pt-1 text-[13px] font-extrabold">
+                <span className="flex-1">
+                  <Bar k={k} pct={pct(x.value, x.of)} done={x.of > 0 && x.value === x.of} thin fill="bg-coral" />
+                </span>
+                {pct(x.value, x.of)}%
+              </span>
+            )}
+          </div>
+        ))}
+      </section>
+
+      {/* ---- month by month: one block per goal, finished ones mint ---- */}
+      <section className={`${k.panel} flex flex-col gap-4`} aria-labelledby={`${k.id}-sum-months-h`}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <span className={k.label}>month by month</span>
+            <h2 id={`${k.id}-sum-months-h`} className={`m-0 ${k.h2}`}>{w(k).goals[0].toUpperCase() + w(k).goals.slice(1)} through {year}</h2>
+          </div>
+          <span className={`flex items-center gap-3 text-[13px] ${k.strong}`}>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-3.5 rounded-[4px] border-2 border-ink bg-mint" />
+              Finished
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-3.5 rounded-[4px] border-2 border-ink bg-white" />
+              Not yet
+            </span>
+          </span>
+        </div>
+        <ol className="m-0 grid list-none grid-cols-12 items-end gap-1 p-0 sm:gap-2">
+          {byMonth.map(({ m, goals: gs }) => {
+            const done = gs.filter((g) => g.finished).length;
+            const label = `${monthName(m)}: ${gs.length ? `${gs.length} ${gs.length === 1 ? "goal" : "goals"}, ${done} finished` : "no goals"}`;
+            return (
+              <li key={m} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => actions.openMonth(m)}
+                  aria-label={`${label}. Open ${monthName(m)}`}
+                  title={label}
+                  className="group flex w-full flex-col items-center gap-1.5 rounded-xl px-0.5 pt-1 pb-1.5 hover:bg-done"
+                >
+                  <span className={`text-[13px] font-extrabold ${gs.length ? "" : "text-muted"}`}>{gs.length || "–"}</span>
+                  {/* Finished goals sit at the bottom, so the mint rises as the year goes on. */}
+                  {tallest <= CHART_BLOCKS ? (
+                    <span className="flex w-full max-w-10 flex-col-reverse gap-[3px]" style={{ height: tallest * CHART_ROW }}>
+                      {gs
+                        .slice()
+                        .sort((a, b) => Number(b.finished) - Number(a.finished))
+                        .map((g) => (
+                          <span key={g.id} className={`h-4 flex-none rounded-[5px] border-2 border-ink ${g.finished ? "bg-mint" : "bg-white"}`} />
+                        ))}
+                    </span>
+                  ) : (
+                    // A busy year: one bar per month, its height by how many goals, split into done and not.
+                    <span className="flex w-full max-w-10 flex-col justify-end" style={{ height: CHART_BLOCKS * CHART_ROW }}>
+                      {gs.length > 0 && (
+                        <span
+                          className="flex min-h-2 flex-col-reverse overflow-hidden rounded-[6px] border-2 border-ink bg-white"
+                          style={{ height: `${(gs.length / tallest) * 100}%` }}
+                        >
+                          <span className="flex-none bg-mint" style={{ height: `${(done / gs.length) * 100}%` }} />
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className={`text-[12px] font-extrabold max-sm:text-[11px] ${m === current ? "rounded-full bg-sun px-1.5" : k.muted}`}>
+                    <span className="sm:hidden">{monthName(m, "short").charAt(0)}</span>
+                    <span className="max-sm:hidden">{monthName(m, "short")}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      {goals.length === 0 ? (
+        <section className={`${k.panel} flex flex-col items-center gap-3 text-center`}>
+          <p className={`m-0 px-4 py-2 text-[15px] ${k.muted}`}>No {w(k).goals} planned for {year} yet. Plan a month and its summary fills in here.</p>
+          <button type="button" className={k.pillOn} onClick={() => actions.openMonth(yearOf(app.today) === year ? current : `${year}-01`)}>
+            Plan a month
+          </button>
+        </section>
+      ) : (
+        <>
+          {showWho && (
+            <section className={`${k.panel} flex flex-col gap-4`} aria-labelledby={`${k.id}-sum-who-h`}>
+              <div>
+                <span className={k.label}>who did what</span>
+                <h2 id={`${k.id}-sum-who-h`} className={`m-0 ${k.h2}`}>By person</h2>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-3 sm:gap-3">
+                {(["me", "pa", "both"] as Owner[]).map((by) => {
+                  const own = goals.filter((g) => g.by === by);
+                  const won = own.filter((g) => g.finished).length;
+                  const st = own.flatMap((g) => g.steps);
+                  return (
+                    <div key={by} className={`flex min-w-0 flex-col gap-2.5 p-3.5 ${k.row}`}>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <OwnerAvatar app={app} k={k} by={by} small />
+                        <span className={`min-w-0 truncate ${k.h3}`}>{name[by]}</span>
+                      </span>
+                      <span className={`text-[15px] ${k.strong}`}>
+                        {won} of {own.length} {own.length === 1 ? "goal" : "goals"} finished
+                        <span className={`block text-[13px] ${k.muted}`}>
+                          {st.filter((t) => t.done).length} of {st.length} steps done
+                        </span>
+                      </span>
+                      <Bar k={k} pct={pct(won, own.length)} done={own.length > 0 && won === own.length} thin fill="bg-coral" />
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <div className={`grid min-[961px]:grid-cols-2 min-[961px]:items-start ${k.gap}`}>
+            <section className={`${k.panel} flex min-w-0 flex-col gap-3`} aria-labelledby={`${k.id}-sum-done-h`}>
+              <h2 id={`${k.id}-sum-done-h`} className={`m-0 flex items-center gap-2 ${k.h3}`}>
+                {k.icons.trophy(22)} Finished
+                <span className={`ml-auto ${k.count}`}>{finished.length}</span>
+              </h2>
+              {finished.length === 0 && <p className={`m-0 px-4 py-5 text-center text-[15px] ${k.empty}`}>Nothing finished yet. Tick off every step of a goal to finish it.</p>}
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {finished.map((g) => (
+                  <li key={g.id}>
+                    <button type="button" onClick={() => actions.openMonth(g.month)} className={`flex w-full items-start gap-3 p-2.5 text-left hover:-translate-y-0.5 ${k.rowAuto} transition-transform`}>
+                      <span className={`w-[52px] flex-none py-1 text-center text-[12px] leading-tight ${k.dateTag}`}>{monthName(g.month, "short")}</span>
+                      <span className="min-w-0 flex-1 leading-snug">
+                        <span className={`block break-words ${k.strong}`}>{g.title}</span>
+                        <span className={`block text-[13px] ${k.muted}`}>
+                          Done {shortDate(g.doneOn!)}
+                          {g.reward ? ` · Reward: ${g.reward}` : ""}
+                        </span>
+                      </span>
+                      <OwnerAvatar app={app} k={k} by={g.by} small />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className={`${k.panel} flex min-w-0 flex-col gap-3`} aria-labelledby={`${k.id}-sum-open-h`}>
+              <h2 id={`${k.id}-sum-open-h`} className={`m-0 flex items-center gap-2 ${k.h3}`}>
+                {k.icons.target(22)} Still going
+                <span className={`ml-auto ${k.count}`}>{open.length}</span>
+              </h2>
+              {open.length === 0 && <p className={`m-0 px-4 py-5 text-center text-[15px] ${k.empty}`}>Every goal is finished. Wow.</p>}
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {open.map((g) => (
+                  <li key={g.id}>
+                    <button type="button" onClick={() => actions.openMonth(g.month)} className={`flex w-full items-start gap-3 p-2.5 text-left transition-transform hover:-translate-y-0.5 ${k.row}`}>
+                      <span className={`w-[52px] flex-none py-1 text-center text-[12px] leading-tight ${k.dateTag}`}>{monthName(g.month, "short")}</span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-1.5 leading-snug">
+                        <span className={`break-words ${k.strong}`}>{g.title}</span>
+                        <span className="flex items-center gap-2 text-[13px] font-extrabold">
+                          <span className="flex-1">
+                            <Bar k={k} pct={g.pct} thin fill="bg-coral" />
+                          </span>
+                          {g.done}/{g.steps.length} steps
+                        </span>
+                      </span>
+                      <OwnerAvatar app={app} k={k} by={g.by} small />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {open.some((g) => g.month < current) && (
+                <button type="button" className={`self-start ${k.pill}`} onClick={() => actions.openGoalTab("reflect")}>
+                  Carry unfinished goals forward
+                </button>
+              )}
+            </section>
+          </div>
+        </>
+      )}
     </div>
   );
 }

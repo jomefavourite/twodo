@@ -20,7 +20,8 @@ const WHEN: [WhenFilter, string][] = [
 ];
 
 /** The day a to-do was ticked: from the moment it was done, or its planned day for older ones. */
-const doneDay = (t: Task) => (t.seq ? iso(new Date(t.seq)) : t.day);
+// A logged unplanned to-do counts on the day it was done, which may be before it was logged.
+const doneDay = (t: Task) => (t.unplanned && t.day ? t.day : t.seq ? iso(new Date(t.seq)) : t.day);
 
 /** Whether a day (ISO, or unknown) falls in the chosen stretch of time. */
 function inWhen(day: string | null, when: WhenFilter, today: string) {
@@ -114,6 +115,7 @@ export function ArchiveView({ app }: { app: TwoDo }) {
                   <span className="text-base font-bold [overflow-wrap:anywhere]">{t.title}</span>
                   <span className="text-sm font-bold text-muted">
                     Done {t.doneOn} by {person.name}
+                    {t.unplanned && <span className="ml-1.5 rounded-full bg-blush px-2 py-px text-[12px] font-extrabold text-ink">unplanned</span>}
                   </span>
                 </span>
                 <Face person={person} className={`av !size-7 !text-[12px] max-sm:hidden ${t.by === "pa" ? "pa" : ""}`} />

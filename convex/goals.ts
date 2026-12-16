@@ -1,10 +1,7 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { mutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { clean, dropWins, own, personFor, requireMember, resolveOwner, vOwnerArg } from "./lib";
-
-/** The most goals a month can hold. The app keeps the same limit (GOALS_PER_MONTH in src/lib/twodo/data.ts). */
-const GOALS_PER_MONTH = 8;
 
 const monthGoals = async (ctx: MutationCtx, boardId: Id<"boards">, month: string) =>
   (await ctx.db.query("goals").withIndex("by_board", (q) => q.eq("boardId", boardId)).collect()).filter((g) => g.month === month);
@@ -15,7 +12,7 @@ export const add = mutation({
     const m = await requireMember(ctx);
     const title = clean(args.title);
     const count = (await monthGoals(ctx, m.boardId, args.month)).length;
-    if (!title || count >= GOALS_PER_MONTH) return;
+    if (!title) return;
     await ctx.db.insert("goals", { boardId: m.boardId, month: args.month, title, by: resolveOwner(m, args.by), priority: count + 1 });
   },
 });
@@ -31,7 +28,7 @@ export const start = mutation({
     const m = await requireMember(ctx);
     const title = clean(args.title, 120);
     const goals = await monthGoals(ctx, m.boardId, args.month);
-    if (!title || goals.length >= GOALS_PER_MONTH || goals.some((g) => g.title === title)) return false;
+    if (!title || goals.some((g) => g.title === title)) return false;
     const by = resolveOwner(m, "me");
     const goalId = await ctx.db.insert("goals", { boardId: m.boardId, month: args.month, title, by, priority: goals.length + 1 });
     for (const step of args.steps.slice(0, 5)) {
@@ -122,7 +119,6 @@ export const carry = mutation({
     const goal = await own(ctx, m, "goals", args.id);
     const month = `${Number(goal.month.slice(0, 4)) + 1}-01`;
     const count = (await monthGoals(ctx, m.boardId, month)).length;
-    if (count >= GOALS_PER_MONTH) throw new ConvexError("JANUARY_FULL");
     const copy = await ctx.db.insert("goals", {
       boardId: m.boardId, month, title: goal.title, by: goal.by, priority: count + 1, reward: goal.reward,
     });

@@ -8,7 +8,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { GOALS_PER_MONTH, emptyReflection, isFor, type Board, type Goal, type Note, type Owner, type Reflection, type Task, type When, type Who } from "./data";
+import { emptyReflection, isFor, type Board, type Goal, type Note, type Owner, type Reflection, type Task, type When, type Who } from "./data";
 import { takeStarter } from "./starter";
 import { addDays, addMonths, dayDate, fromIso, mondayOf, monthKey, todayIso, weekDays, weekLabel, yearOf } from "./dates";
 import { cachedBoard, clearBoardCache, readBoardCache, writeBoardCache } from "./boardCache";
@@ -52,7 +52,7 @@ const PREFS_KEY = "twodo-prefs";
 const OLD_KEY = "twodo-board-v2";
 const PREFS = ["goalMonth", "doneLast"] as const satisfies readonly (keyof Ui)[];
 
-const EMPTY: Board = { tasks: [], goals: [], years: {}, habits: [], wins: [], reflections: {}, routines: [] };
+const EMPTY: Board = { tasks: [], unplanned: [], goals: [], years: {}, habits: [], wins: [], reflections: {}, routines: [] };
 
 function initialUi(): Ui {
   const today = todayIso();
@@ -201,7 +201,6 @@ export function useTwoDo() {
       const code = e instanceof ConvexError ? String(e.data) : "";
       if (code === "NO_PARTNER") return say("Your partner hasn't joined yet");
       if (code === "NOT_YOURS") return say("Only the one who added it can change that");
-      if (code === "JANUARY_FULL") return say(`January already has ${GOALS_PER_MONTH} goals`);
       if (code === "BAD_TIME") return say("That time didn't look right. Try again.");
       say("Couldn't save that. Check your connection and try again.");
     });
@@ -212,13 +211,13 @@ export function useTwoDo() {
       edit(st, (r) => ({
         tasks: r.tasks.map((t) =>
           t._id === a.id
-            ? { ...t, done: !t.done, doneOn: t.done ? null : a.doneOn, seq: t.done ? t.seq : Date.now(), missed: t.done ? t.missed : undefined }
+            ? { ...t, done: !t.done, doneOn: t.done ? null : a.doneOn, seq: t.done ? t.seq : Date.now(), missed: t.done ? t.missed : undefined, unplanned: t.done ? undefined : t.unplanned }
             : t,
         ),
       })),
     ),
     setDay: useMutation(api.tasks.setDay).withOptimisticUpdate((st, a) =>
-      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, day: a.day, week: a.week, done: false, doneOn: null, missed: undefined, order: t.day !== a.day || t.week !== a.week ? Date.now() : t.order } : t)) })),
+      edit(st, (r) => ({ tasks: r.tasks.map((t) => (t._id === a.id ? { ...t, day: a.day, week: a.week, done: false, doneOn: null, missed: undefined, unplanned: undefined, order: t.day !== a.day || t.week !== a.week ? Date.now() : t.order } : t)) })),
     ),
     reorder: useMutation(api.tasks.reorder).withOptimisticUpdate((st, a) =>
       edit(st, (r) => {
@@ -283,6 +282,17 @@ export function useTwoDo() {
         tasks: [
           ...r.tasks,
           { _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week, done: false, by: r.me.id, notes: [], joint: a.joint, time: a.time, minutes: a.time ? a.minutes : undefined },
+        ],
+      })),
+    ),
+    logTask: useMutation(api.tasks.log).withOptimisticUpdate((st, a) =>
+      edit(st, (r) => ({
+        tasks: [
+          ...r.tasks,
+          {
+            _id: tempId<"tasks">(), _creationTime: Date.now(), boardId: r.board.id, title: a.title.trim(), day: a.day, week: a.week,
+            done: true, doneOn: a.doneOn, seq: Date.now(), by: r.me.id, notes: [], unplanned: true,
+          },
         ],
       })),
     ),
@@ -594,7 +604,7 @@ export function useTwoDo() {
   const canChange = (t: Task) => t.by === "me" || !!t.joint || goalOf(t)?.by === "both";
   /** Checks `id` can be changed; if it's your partner's, says so and returns false. */
   const mayChange = (id: string) => {
-    const t = board.tasks.find((x) => x.id === id);
+    const t = board.tasks.find((x) => x.id === id) ?? board.unplanned.find((x) => x.id === id);
     if (!t || isTemp(id)) return false;
     if (canChange(t)) return true;
     say(`That's ${paName}'s to-do`);
@@ -730,6 +740,21 @@ export function useTwoDo() {
     say(when ? `Planned for ${whenLabel(when)}` : "Any time that day");
   };
 
+  /**
+   * Logs something you just had to do, already done, on `day` (today or earlier). It stays out of
+   * the day's list and progress. Returns true when it was logged, so the caller can clear its field.
+   */
+  const logUnplanned = (title: string, day: string) => {
+    if (!title.trim()) return false;
+    if (day > today) {
+      say("You can log what you did today or earlier");
+      return false;
+    }
+    run(m.logTask({ title, day, week: mondayOf(day), doneOn: dayDate(day) }));
+    say(copy.unplannedLogged);
+    return true;
+  };
+
   /** Gives a to-do a new title; an empty one is ignored. A repeating to-do's later days follow. */
   const renameTask = (id: string, title: string) => {
     const t = board.tasks.find((x) => x.id === id);
@@ -791,8 +816,7 @@ export function useTwoDo() {
   const stepMonth = (n: number) => patch((p) => ({ goalMonth: addMonths(p.goalMonth, n) }));
 
   const addGoal = (month: string, title: string, by: Owner) => {
-    const count = board.goals.filter((g) => g.month === month).length;
-    if (!title.trim() || count >= GOALS_PER_MONTH) return false;
+    if (!title.trim()) return false;
     run(m.addGoal({ month, title, by }));
     return true;
   };
@@ -956,7 +980,9 @@ export function useTwoDo() {
   const sel = days.find((d) => d.on) ?? days[0];
   const dayTasks = board.tasks.filter((t) => t.day === sel.id);
   const backlog = board.tasks.filter((t) => t.day === null && t.week === ui.viewWeek);
-  const archive = board.tasks.filter((t) => t.done).sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
+  const archive = [...board.tasks.filter((t) => t.done), ...board.unplanned].sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
+  /** What was logged as done without being planned, on the chosen day. */
+  const dayUnplanned = board.unplanned.filter((t) => t.day === sel.id).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 
   /** Steps, progress and owner details for a goal. */
   const goalInfo = (g: Goal) => {
@@ -988,6 +1014,7 @@ export function useTwoDo() {
     days,
     sel,
     dayTasks,
+    dayUnplanned,
     backlog,
     archive,
     /** The repeating to-do a task is a copy of, if any. */
@@ -1007,11 +1034,13 @@ export function useTwoDo() {
       yearPlan,
       habitFor,
       reflectionFor,
+      /** Everything logged as done without being planned. */
+      unplanned: board.unplanned,
       wins: [...board.wins].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1)),
     },
     actions: {
       signIn, signOut: logOut, unlock, generate, copyKey, showKey, joinPartner,
-      toggle, setDay, assign, remove, renameTask, addTask, setTime, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
+      toggle, setDay, assign, remove, renameTask, addTask, setTime, logUnplanned, addNote, removeNote, toggleNote, setMissed, reorder, setJoint,
       stepWeek, goToday, showWeek, openWeek, openGoalTab, openProfile,
       openMonth, stepMonth, addGoal, updateGoal, removeGoal, moveGoal, addStep, sendStep,
       setWord, addBucket, updateBucket, toggleBucket, removeBucket, setHabit, toggleHabitDay, addWin, removeWin, setReflection, carryGoal,
