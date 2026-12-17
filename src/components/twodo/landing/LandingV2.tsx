@@ -85,7 +85,7 @@ export function LandingV2({ onSignIn, error }: { onSignIn: () => void; error?: s
       ref={ref}
       className="min-h-screen bg-[#FBFAF6] bg-[linear-gradient(#E7EDF7_1px,transparent_1px),linear-gradient(90deg,#E7EDF7_1px,transparent_1px)] bg-[size:28px_28px] font-note text-ink"
     >
-      <header className="sticky top-0 z-50 border-b-2 border-ink bg-[#FBFAF6]/95 backdrop-blur">
+      <header className="sticky top-0 z-50 border-b-2 border-ink bg-[#FBFAF6]">
         <nav aria-label="Main" className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-3">
           <span className="font-display text-[26px] font-bold tracking-[-0.5px]">TwoDo</span>
           <div className="flex items-center gap-6 text-[15px] font-bold max-sm:gap-2">

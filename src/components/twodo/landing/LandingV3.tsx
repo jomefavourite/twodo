@@ -69,7 +69,7 @@ export function LandingV3({ onSignIn }: { onSignIn: () => void }) {
   return (
     <div ref={ref} className="min-h-screen overflow-x-clip bg-night font-sans text-white">
       {/* ---------------- nav ---------------- */}
-      <header className="sticky top-0 z-50 border-b-3 border-ink bg-night/95 backdrop-blur">
+      <header className="sticky top-0 z-50 border-b-3 border-ink bg-night">
         <nav aria-label="Main" className="mx-auto flex max-w-[1180px] items-center justify-between px-4 py-3 sm:px-6">
           <span className="flex items-center gap-2 font-display text-[26px] font-bold">
             <span className="flex">

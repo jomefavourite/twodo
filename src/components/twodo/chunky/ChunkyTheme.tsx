@@ -94,8 +94,10 @@ export function HeaderFrame({ view, children }: { view: View; children: ReactNod
   return (
     // Pinned while you scroll. On phones it sticks 54px above the top, so the first row (logo, key,
     // lock) slides away and only the row of pages stays: one slim row, with no jump or script. The
-    // 54px is that first row plus its gap, keeping 10px above the page buttons.
-    <header className="sticky top-0 z-40 border-b-2 border-ink bg-[#FBFAF6]/95 backdrop-blur max-sm:-top-[54px]">
+    // 54px is that first row plus its gap, keeping 10px above the page buttons. Solid, with no
+    // backdrop blur: Chrome re-blurs what's behind a sticky header on every frame, and over the
+    // sky's spinning sun and drifting clouds that made the header flicker as you scrolled.
+    <header className="sticky top-0 z-40 border-b-2 border-ink bg-[#FBFAF6] max-sm:-top-[54px]">
       <div className="mx-auto flex max-w-[1220px] flex-wrap items-center justify-between gap-x-5 gap-y-2.5 px-4 py-2.5">
         <div className="flex items-baseline gap-2.5">
           <span className="ck-logo text-[28px] font-bold">TwoDo</span>
